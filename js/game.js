@@ -3180,6 +3180,41 @@ spots.push(c => !c && !riding && !S.done.salt && player.position.x > P4.shore.x 
   spots.push(c => !c && !riding && !S.done.ruin && near2(dig.x, dig.z, 2) && { ic: '⛏️', text: 'לחפש בין האבנים', first: true, at: { x: dig.x, y: Hm(dig.x, dig.z) + 0.8, z: dig.z }, run: () => {
     busy = true; snd('tok'); tween(1.4, k => { pile.position.y = Hm(dig.x, dig.z) + 0.05 + Math.abs(Math.sin(k * 9)) * 0.08; }, () => { busy = false; coin.visible = true; coin.position.set(dig.x + 0.5, Hm(dig.x + 0.5, dig.z) + 0.35, dig.z); coin.rotation.x = 1.2; star('ruin', 2); snd('ok'); famCheer(); say('מצאתם מטבע עתיק!', 'לפני אלפיים שנה שמרו מהמצודה הזאת על הדרך אל ים המלח'); updateLegend(); }); } });
 }
+// ---------- a shepherd and his flock, wandering the whole desert ----------
+const FLOCK = (() => {
+  const pts = [[85, -8], [140, -22], [180, 42], [255, 57], [345, 64], [440, 32], [485, -30]], N = C.LITE ? 6 : 9, o = new THREE.Object3D();
+  const man = makeKid(adult4(0x7a6a52, 0x4a4038, 0x2a2420, 0xb8845a, 1.55)); man.add(cyl(V(0.3, 0, 0.12), V(0.3, 1.02, 0.12), 0.018, M2(0x6a4a30))); scene.add(man);
+  const wool = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.36, 1), lam(0xf4ecda, { flatShading: true }), N), head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.17, 0.19, 0.27), lam(0x3a3230), N), legs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 0.36, 0.06), lam(0x3a3230), N * 4);
+  [wool, head, legs].forEach(m => { m.castShadow = true; m.frustumCulled = false; scene.add(m); });
+  const F = { x: pts[0][0], z: pts[0][1], yaw: 0, i: 0, dir: 1, wait: 0, ph: 0, near: false, man };
+  const sheep = []; for (let k = 0; k < N; k++) sheep.push({ x: F.x - 2 - (k % 3) * 1.5, z: F.z + (k - N / 2) * 0.9, yaw: 0, ph: r4r(0, 6), row: 2.4 + Math.floor(k / 3) * 1.7 + r4r(0, 0.6), lat: ((k % 3) - 1) * 1.5 + r4r(-0.4, 0.4), sc: r4r(0.8, 1.05), mv: 0, w: r4r(0, 6) });
+  const put = (im, k, a, lx, ly, lz, rx, sx, sy, sz) => { const cy = Math.cos(a.yaw), sy2 = Math.sin(a.yaw); o.position.set(a.x + (lx * cy + lz * sy2) * a.sc, a.gy + ly * a.sc, a.z + (-lx * sy2 + lz * cy) * a.sc); o.rotation.set(rx, a.yaw, 0, 'YXZ'); o.scale.set(sx * a.sc, sy * a.sc, sz * a.sc); o.updateMatrix(); im.setMatrixAt(k, o.matrix); };
+  F.tick = (dt, t) => {
+    const p = player.position, dP = Math.hypot(p.x - F.x, p.z - F.z); F.near = dP < 7 && !special; let mv = 0;
+    if (F.near) F.yaw += wrapA(Math.atan2(p.x - F.x, p.z - F.z) - F.yaw) * Math.min(1, dt * 4);   // he stops and turns to greet whoever comes close
+    else if (F.wait > 0) F.wait -= dt;
+    else {
+      const q = pts[F.i + F.dir], dx = q[0] - F.x, dz = q[1] - F.z, L = Math.hypot(dx, dz);
+      if (L < 0.4) { F.i += F.dir; if (F.i === 0 || F.i === pts.length - 1) { F.dir = -F.dir; F.wait = 8; } }
+      else { F.x += dx / L * 1.25 * dt; F.z += dz / L * 1.25 * dt; F.yaw += wrapA(Math.atan2(dx, dz) - F.yaw) * Math.min(1, dt * 3); mv = 1; }
+    }
+    F.ph += dt * 6 * mv; const u = man.userData, a = Math.sin(F.ph) * 0.5 * mv;
+    man.position.set(F.x, Hm(F.x, F.z), F.z); man.rotation.y = F.yaw; u.legs[0].rotation.x = a; u.legs[1].rotation.x = -a; u.arms[1].rotation.x = -a * 0.6; u.arms[0].rotation.x = F.near ? -2.6 + Math.sin(t * 6) * 0.3 : -0.35;
+    const fx = Math.sin(F.yaw), fz = Math.cos(F.yaw);
+    sheep.forEach((sh, k) => {
+      const tx = F.x - fx * sh.row + fz * sh.lat + Math.sin(t * 0.21 + sh.w) * 0.9, tz = F.z - fz * sh.row - fx * sh.lat + Math.cos(t * 0.17 + sh.w) * 0.9, dx = tx - sh.x, dz = tz - sh.z, L = Math.hypot(dx, dz), v = L < 0.5 ? 0 : Math.min(2.4, L * 1.2);
+      if (v) { sh.x += dx / L * v * dt; sh.z += dz / L * v * dt; sh.yaw += wrapA(Math.atan2(dx, dz) - sh.yaw) * Math.min(1, dt * 5); }
+      sh.mv += ((v ? 1 : 0) - sh.mv) * Math.min(1, dt * 4); sh.ph += dt * (4 + v * 5) * sh.mv; sh.gy = Hm(sh.x, sh.z);
+      const g = 1 - sh.mv, bob = Math.abs(Math.sin(sh.ph)) * 0.03 * sh.mv;   // standing still, the sheep lowers its head to graze
+      put(wool, k, sh, 0, 0.56 + bob, 0, 0, 1, 0.82, 1.3); put(head, k, sh, 0, 0.66 - 0.36 * g + bob, 0.5 - 0.06 * g, 0.2 + 0.9 * g, 1, 1, 1);
+      [[-0.14, 0.24], [0.14, 0.24], [-0.14, -0.24], [0.14, -0.24]].forEach((q, j) => put(legs, k * 4 + j, sh, q[0], 0.18, q[1], Math.sin(sh.ph + (j % 3 ? Math.PI : 0)) * 0.5 * sh.mv, 1, 1, 1));
+    });
+    wool.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = legs.instanceMatrix.needsUpdate = true;
+    if (F.near && started && !S.done.shepherd) { star('shepherd', 2); snd('ok'); say('רועה צאן!', 'הוא מוביל את הכבשים שלו אל המרעה ואל המים. הכבשים הולכות אחריו לכל מקום'); }
+  };
+  return F;
+})();
+spots.push(c => !c && !riding && FLOCK.near && { ic: '👋', text: 'להגיד שלום לרועה', at: { x: FLOCK.x, y: Hm(FLOCK.x, FLOCK.z) + 1.9, z: FLOCK.z }, run: () => { snd('shout'); hop = 1; hint('הרועה מנופף לכם: שלום! הכבשים שלי אוהבות אורחים', 4); } });
 W4.sug = () => {
   const p = player.position;
   if (C.duneK(p.x, p.z) > 0.2) return W4.board ? quietSug('בדיונות', 'טפסו לראש דיונה גבוהה, והתגלשו למטה במגלשת החול') : quietSug('בדיונות', 'מגלשות החול מחכות ליד הדגל הצהוב');
@@ -3199,6 +3234,7 @@ function round4Tick(dt, t) {
   W4.eastK += ((east && p.x > 70 ? 1 : 0) - W4.eastK) * Math.min(1, dt * 0.8); W4fog = 1 - 0.7 * W4.eastK; W4run = 1 + 1.1 * W4.eastK;
   if (!W4sky) W4sky = scene.children.find(o => o.geometry && o.geometry.parameters && o.geometry.parameters.radius === 900); if (W4sky) W4sky.position.x = Math.max(0, p.x - 60);
   if (W4.board && special !== boardMode) { const yaw = player.rotation.y; BOARD.mine.position.set(p.x - Math.sin(yaw) * 0.19 * sc, p.y + 0.62 * sc, p.z - Math.cos(yaw) * 0.19 * sc); BOARD.mine.rotation.set(1.42, yaw, 0); BOARD.mine.visible = !inWater && special !== floatMode; }
+  FLOCK.tick(dt, t);
   if (W4.host) { const u = W4.host.userData; u.arms[0].rotation.x = near2(P4.tent.x, P4.tent.z, 7) ? -2.6 + Math.sin(t * 6) * 0.3 : -0.2; u.head.rotation.y = Math.sin(t * 0.5) * 0.3; }
   if (!started || special || busy || gliding || jumpT || !east) return;
   if (!riding && p.x > P4.shore.x - 2 && Hm(p.x, p.z) < EAST.SEA - 0.45 * sc) { floatStart(); return; }
@@ -3301,4 +3337,4 @@ window.__dbg.Quest = Quest;
 if (C.LITE) touchUI = initTouch({ joy, keys, runAction, dirPress, panelEl, closePanel, isPanel: () => panel });
 C.start();
 Object.assign(window.__dbg, { CLIFF, CL, CRAG, cliffStart, rapStart, cliffTop, THERMS, skyOn, skyOff, SKY, AMB });
-Object.assign(window.__dbg, { W4, CN, BOARD, P4, CANYON, canEnter, canRap, canLand, boardStart, boardEnd, floatStart, floatEnd, keepIn, round4Tick, snapCam, sp: () => special, canOut });
+Object.assign(window.__dbg, { W4, CN, BOARD, P4, CANYON, canEnter, canRap, canLand, boardStart, boardEnd, floatStart, floatEnd, keepIn, round4Tick, snapCam, sp: () => special, canOut, FLOCK });
