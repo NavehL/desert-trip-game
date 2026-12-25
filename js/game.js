@@ -1365,7 +1365,7 @@ function playerTick(dt, t) {
     if (goal && avoid > 0) { avoid -= dt; const c = Math.cos(1.3), sn = Math.sin(1.3) * avoidSide, ax = dx * c - dz * sn; dz = dx * sn + dz * c; dx = ax; }
     const sl = riding || special ? 0 : (Hm(p.x + dx * 0.6, p.z + dz * 0.6) - Hm(p.x, p.z)) / 0.6;   // uphill is slower, downhill a little faster
     if (sl > 0.2 && !S.peak.slow && Math.hypot(p.x, p.z) > 44) { S.peak.slow = 1; hint('עלייה! בעלייה הולכים לאט יותר', 3.5); }
-    const ox = p.x, oz = p.z, stepLen = Math.min((swimming ? 1.7 : 3.4 * W4run) * (backing ? 0.55 : 1) * Math.max(0.5, Math.min(1.12, 1 - sl * 1.25)) * dt, dgo);
+    const ox = p.x, oz = p.z, stepLen = Math.min((swimming ? 1.7 : 3.4 * (riding ? Math.max(2.4, W4run * 1.5) : W4run)) * (backing ? 0.55 : 1) * Math.max(0.5, Math.min(1.12, 1 - sl * 1.25)) * dt, dgo);
     p.x += dx * stepLen; p.z += dz * stepLen; collide(p);
     // a camel does not swim: on its back, water and the jumping rock push you back
     if (riding && [...POOLS.map(q => [q.x, q.z, q.r + 1.8]), [PLATFORM.x, PLATFORM.z, PLATFORM.r + 1.4]].some(q => { const d = Math.hypot(p.x - q[0], p.z - q[1]); return d < q[2] && d < Math.hypot(ox - q[0], oz - q[1]); })) { p.x = ox; p.z = oz; }
@@ -2910,6 +2910,37 @@ sign4(P4.post.x, P4.post.z, -Math.PI / 2, 1.5, 1.5, (c, s) => {
   [['#f08a24', 'נחל קניוני'], ['#f2d22a', 'דיונות'], ['#2a8ad8', 'ים המלח'], ['#d0483a', 'מאהל בדואי'], ['#4ab84a', 'מסתור תצפית'], ['#8a4ac0', 'חורבה עתיקה']].forEach((q, i) => { const y = 168 + i * 56; c.fillStyle = q[0]; c.fillRect(s - 96, y - 34, 40, 40); c.fillStyle = '#3a2a1a'; c.textAlign = 'right'; c.fillText(q[1], s - 116, y); });
 });
 flag4(P4.post.x + 1, P4.post.z - 3, 0xffffff, 8); flag4(canIn.x - 2, canIn.z - 2, 0xf08a24); flag4(P4.rack.x - 2.5, P4.rack.z, 0xf2d22a); flag4(P4.shore.x - 9, 6, 0x2a8ad8); flag4(P4.tent.x - 5, P4.tent.z - 4, 0xd0483a); flag4(P4.hide.x + 2, P4.hide.z + 3, 0x4ab84a); flag4(P4.ruin.x + 3, P4.ruin.z + 3, 0x8a4ac0, 5);
+{ // painted trail marks on rocks, white - colour - white, one colour for each place
+  const sea = [[P4.post.x + 5, P4.post.z], [180, 35], [260, 62], [345, 70], [430, 40], [P4.shore.x - 10, 3]];
+  const TR = [
+    { c: '#f08a24', side: 1, pts: [[66, 6], [120, 30], [canIn.x - 3, canIn.z - 3]] },
+    { c: '#f2d22a', side: 1, pts: [[66, 1], [130, -20], [P4.rack.x - 4, P4.rack.z + 2]] },
+    { c: '#d0483a', side: -1, pts: [[66, -1], [100, -25], [P4.tent.x - 1, P4.tent.z + 8]] },
+    { c: '#4ab84a', side: -1, pts: [[67, 4], [140, 12], [P4.hide.x + 4, P4.hide.z + 3]] },
+    { c: '#2a8ad8', side: 1, pts: sea },
+    { c: '#8a4ac0', side: -1, pts: [...sea.slice(0, 4), [400, 88], [P4.ruin.x + 9, P4.ruin.z + 7]] }];
+  const all = [];
+  TR.forEach((tr, ti) => {
+    tr.m = []; let left = 9;
+    for (let i = 0; i < tr.pts.length - 1; i++) {
+      const a = tr.pts[i], b = tr.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L; let d = left;
+      for (; d < L; d += 16) { const q = { x: a[0] + dx * d - dz * tr.side * 1.8, z: a[1] + dz * d + dx * tr.side * 1.8, dx, dz }; if (!solids.some(o => Math.hypot(o.x - q.x, o.z - q.z) < o.r + 0.6)) { tr.m.push(q); all.push(q); } }
+      left = d - L;
+    }
+  });
+  const o = new THREE.Object3D(), slabs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.72, 0.64, 0.36), lam(0xd9c9ab, { flatShading: true }), all.length);
+  all.forEach((q, i) => { o.position.set(q.x, Hm(q.x, q.z) + 0.24, q.z); o.rotation.set(0, Math.atan2(q.dx, q.dz), 0); o.updateMatrix(); slabs.setMatrixAt(i, o.matrix); solids.push({ x: q.x, z: q.z, r: 0.42 }); });
+  slabs.castShadow = true; scene.add(slabs);
+  const pg = new THREE.PlaneGeometry(0.5, 0.4);
+  TR.forEach(tr => {
+    const tex = C.canvasTex(64, (g, s) => { g.fillStyle = '#f6f3ea'; g.fillRect(0, 0, s, s); g.fillStyle = tr.c; g.fillRect(0, 21, s, 22); });
+    const im = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: tex }), tr.m.length * 2);
+    tr.m.forEach((q, i) => [1, -1].forEach((sd, j) => { const yaw = Math.atan2(q.dx, q.dz); o.position.set(q.x + q.dx * sd * 0.184, Hm(q.x, q.z) + 0.3, q.z + q.dz * sd * 0.184); o.rotation.set(0, sd > 0 ? yaw : yaw + Math.PI, 0); o.updateMatrix(); im.setMatrixAt(i * 2 + j, o.matrix); }));
+    scene.add(im);
+  });
+  W4.trails = TR;
+}
+
 
 // ---------- the slot canyon ----------
 const CANYON = (() => {
@@ -3126,7 +3157,7 @@ W4.sug = () => {
   const p = player.position;
   if (C.duneK(p.x, p.z) > 0.2) return W4.board ? quietSug('בדיונות', 'טפסו לראש דיונה גבוהה, והתגלשו למטה במגלשת החול') : quietSug('בדיונות', 'מגלשות החול מחכות ליד הדגל הצהוב');
   if (p.x > P4.shore.x - 30) return quietSug('חוף ים המלח', 'היכנסו למים וצופו על הגב. לא מכניסים את הראש למים');
-  return quietSug('המדבר הגדול', 'הדגלים מסמנים מקומות: כתום לנחל הקניוני, צהוב לדיונות, כחול לים המלח');
+  return quietSug('המדבר הגדול', 'עקבו אחרי סימון השביל בצבע של המקום: כתום לנחל הקניוני, צהוב לדיונות, כחול לים המלח');
 };
 function eastKeep(p) {   // inside the open east: its edges, the canyon's rim and the deep water
   const zw = C.eastZW(p.x) - 1.5; p.z = clamp(p.z, -zw, zw); p.x = Math.min(p.x, riding ? P4.shore.x - 4 : EAST.XMAX);
@@ -3136,6 +3167,7 @@ function eastKeep(p) {   // inside the open east: its edges, the canyon's rim an
   }
 }
 function round4Tick(dt, t) {
+  S.rideOK = true;   // the camel can be ridden from the very start
   const p = player.position, sc = KIDS[cur].scale, east = p.x > 46 && C.eastEdge(p.x, p.z) < 0;
   W4.eastK += ((east && p.x > 70 ? 1 : 0) - W4.eastK) * Math.min(1, dt * 0.8); W4fog = 1 - 0.7 * W4.eastK; W4run = 1 + 1.1 * W4.eastK;
   if (!W4sky) W4sky = scene.children.find(o => o.geometry && o.geometry.parameters && o.geometry.parameters.radius === 900); if (W4sky) W4sky.position.x = Math.max(0, p.x - 60);
