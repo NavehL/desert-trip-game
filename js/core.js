@@ -279,13 +279,19 @@ function Hm(x, z) {
   ground.receiveShadow = true;
   scene.add(ground);
   // the east ground: one more sheet from the seam out to the Dead Sea
-  const nx = NXE + 1, nz = NZE + 1, pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), cE = new Float32Array(nx * nz * 3), idx = new Uint32Array(NXE * NZE * 6);
+  const nx = NXE + 1, nz = NZE + 1, pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), cE = new Float32Array(nx * nz * 3), cD = new Float32Array(nx * nz * 4), uvD = new Float32Array(nx * nz * 2), idx = new Uint32Array(NXE * NZE * 6);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = i + nx * j, x = EAST.X0 + i * DXE, z = ZE0 + j * DXE, h = H(x, z); heightsE[k] = h; pos.set([x, h, z], k * 3); uv.set([(x + GS / 2) / GS, 1 - (z + GS / 2) / GS], k * 2);
     let r = 1, gg = 1, b = 1;
     const mk = smooth(0, 12, eastEdge(x, z));
     if (mk > 0) { const w = Math.sin(h * 1.85 + fbm(x * 0.03, z * 0.03, 3) * 4), dk = Math.sin(h * 0.9 + 1.3) > 0.8 ? 0.7 : 1, s = (0.9 + 0.13 * w) * dk; r *= 1 + (s * 1.03 - 1) * mk; gg *= 1 + (s * 0.96 - 1) * mk; b *= 1 + (s * 0.86 - 1) * mk; }
-    const dn = duneK(x, z) * (1 - mk); if (dn > 0) { const rp = 0.5 + 0.5 * Math.sin((x * 0.8 + z * 0.45) * 1.7 + fbm(x * 0.06, z * 0.06, 2) * 9); r += (1.22 + 0.05 * rp - r) * dn; gg += (1.02 + 0.04 * rp - gg) * dn; b += (0.74 - b) * dn; }   // golden dune sand, with wind ripples
+    const dn = smooth(0, 0.3, duneK(x, z)) * (1 - mk);
+    if (dn > 0) {   // golden dune sand: fine wind ripples, a bright windward side and a darker lee side
+      const rp = Math.sin((x * 0.75 + z * 0.4) * 2.6 + fbm(x * 0.05, z * 0.05, 2) * 10), gx = (H(x + 1.5, z) - H(x - 1.5, z)) / 3, gz = (H(x, z + 1.5) - H(x, z - 1.5)) / 3;
+      const lt = (1 + 0.2 * Math.tanh((gx * 0.8 + gz * 0.45) * 2.2)) * (1 + 0.05 * rp);
+      r += (1.62 * lt - r) * dn; gg += (1.3 * lt - gg) * dn; b += (0.8 * lt - b) * dn;
+      cD.set([1.04 * lt, 0.99 * lt, 0.9 * lt, smooth(0, 0.6, dn)], k * 4); uvD.set([x / 7, z / 7], k * 2);
+    }
     const sh = (1 - smooth(0.25, 2.2, Math.abs(h - EAST.SEA))) * smooth(EAST.SHORE - 30, EAST.SHORE, x) * (1 - mk); if (sh > 0) { r += (1.55 - r) * sh; gg += (1.55 - gg) * sh; b += (1.5 - b) * sh; }   // white salt along the water line
     { const d = Math.hypot(x - EAST.POND.x, z - EAST.POND.z), pk = (1 - smooth(3, 10, d)) * 0.7; if (pk > 0) { r += (0.55 - r) * pk; gg += (0.8 - gg) * pk; b += (0.45 - b) * pk; } }
     cE.set([r, gg, b], k * 3);
@@ -293,6 +299,23 @@ function Hm(x, z) {
   for (let j = 0, q = 0; j < NZE; j++) for (let i = 0; i < NXE; i++) { const a = i + nx * j, b = a + nx, c = b + 1, d = a + 1; idx.set([a, b, d, b, c, d], q); q += 6; }
   const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(pos, 3)); ge.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); ge.setAttribute('color', new THREE.BufferAttribute(cE, 3)); ge.setIndex(new THREE.BufferAttribute(idx, 1)); ge.computeVertexNormals();
   const east = new THREE.Mesh(ge, m); east.receiveShadow = true; scene.add(east); EAST.mat = m;
+  { // the dunes get their own smooth sand skin, with wind ripples and no pebbles
+    const di = []; for (let j = 0; j < NZE; j++) for (let i = 0; i < NXE; i++) { const a = i + nx * j, b = a + nx, c = b + 1, d = a + 1; if (cD[a * 4 + 3] + cD[b * 4 + 3] + cD[c * 4 + 3] + cD[d * 4 + 3] > 0) di.push(a, b, d, b, c, d); }
+    const gd = new THREE.BufferGeometry(); gd.setAttribute('position', ge.attributes.position); gd.setAttribute('normal', ge.attributes.normal); gd.setAttribute('uv', new THREE.BufferAttribute(uvD, 2)); gd.setAttribute('color', new THREE.BufferAttribute(cD, 4)); gd.setIndex(di);
+    const rip = canvasTex(256, (c, s) => {
+      c.fillStyle = '#efd49a'; c.fillRect(0, 0, s, s);
+      for (let k = 0; k < 16; k++) for (const [dy, col, w, al] of [[0, '#d9b877', 5, 0.55], [6, '#fff0c4', 4, 0.5]]) {
+        c.strokeStyle = col; c.lineWidth = w; c.globalAlpha = al; c.beginPath();
+        for (let x = -4; x <= s + 4; x += 4) { const y = k * 16 + dy + 3.2 * Math.sin(x / s * Math.PI * 4 + k * 1.7) + 1.6 * Math.sin(x / s * Math.PI * 10 + k); x < 0 ? c.moveTo(x, y) : c.lineTo(x, y); }
+        c.stroke();
+      }
+      c.globalAlpha = 1;
+    });
+    rip.wrapS = rip.wrapT = THREE.RepeatWrapping;
+    const opt = { map: rip, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+    const dune = new THREE.Mesh(gd, LITE ? new THREE.MeshLambertMaterial(opt) : new THREE.MeshStandardMaterial(Object.assign({ roughness: 1 }, opt)));
+    dune.position.y = 0.03; dune.receiveShadow = true; dune.renderOrder = -1; scene.add(dune);
+  }
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 1100), LITE ? new THREE.MeshLambertMaterial({ color: 0x3fb7c2, transparent: true, opacity: 0.86 }) : new THREE.MeshStandardMaterial({ color: 0x2f9fb0, transparent: true, opacity: 0.84, roughness: 0.12, metalness: 0.3, emissive: 0x0a3a44, emissiveIntensity: 0.35 }));
   sea.rotation.x = -Math.PI / 2; sea.position.set(EAST.SHORE + 440, EAST.SEA, 0); scene.add(sea);
   for (let i = 0; i <= CAN.n; i++) { const q = CAN.at(i * CAN.ds); CAN.topS[i] = H(q.x, q.z, true) + 0.1; }

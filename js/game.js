@@ -2910,33 +2910,60 @@ sign4(P4.post.x, P4.post.z, -Math.PI / 2, 1.5, 1.5, (c, s) => {
   [['#f08a24', 'נחל קניוני'], ['#f2d22a', 'דיונות'], ['#2a8ad8', 'ים המלח'], ['#d0483a', 'מאהל בדואי'], ['#4ab84a', 'מסתור תצפית'], ['#8a4ac0', 'חורבה עתיקה']].forEach((q, i) => { const y = 168 + i * 56; c.fillStyle = q[0]; c.fillRect(s - 96, y - 34, 40, 40); c.fillStyle = '#3a2a1a'; c.textAlign = 'right'; c.fillText(q[1], s - 116, y); });
 });
 flag4(P4.post.x + 1, P4.post.z - 3, 0xffffff, 8); flag4(canIn.x - 2, canIn.z - 2, 0xf08a24); flag4(P4.rack.x - 2.5, P4.rack.z, 0xf2d22a); flag4(P4.shore.x - 9, 6, 0x2a8ad8); flag4(P4.tent.x - 5, P4.tent.z - 4, 0xd0483a); flag4(P4.hide.x + 2, P4.hide.z + 3, 0x4ab84a); flag4(P4.ruin.x + 3, P4.ruin.z + 3, 0x8a4ac0, 5);
-{ // painted trail marks on rocks, white - colour - white, one colour for each place
+{ // trail marks, white - colour - white, one colour for each place: painted on rocks of all shapes and on tree trunks, and now and then a wooden sign
   const sea = [[P4.post.x + 5, P4.post.z], [180, 35], [260, 62], [345, 70], [430, 40], [P4.shore.x - 10, 3]];
   const TR = [
-    { c: '#f08a24', side: 1, pts: [[66, 6], [120, 30], [canIn.x - 3, canIn.z - 3]] },
-    { c: '#f2d22a', side: 1, pts: [[66, 1], [130, -20], [P4.rack.x - 4, P4.rack.z + 2]] },
-    { c: '#d0483a', side: -1, pts: [[66, -1], [100, -25], [P4.tent.x - 1, P4.tent.z + 8]] },
-    { c: '#4ab84a', side: -1, pts: [[67, 4], [140, 12], [P4.hide.x + 4, P4.hide.z + 3]] },
-    { c: '#2a8ad8', side: 1, pts: sea },
-    { c: '#8a4ac0', side: -1, pts: [...sea.slice(0, 4), [400, 88], [P4.ruin.x + 9, P4.ruin.z + 7]] }];
-  const all = [];
-  TR.forEach((tr, ti) => {
-    tr.m = []; let left = 9;
+    { c: '#f08a24', name: 'נחל קניוני', side: 1, pts: [[66, 6], [120, 30], [canIn.x - 3, canIn.z - 3]] },
+    { c: '#f2d22a', name: 'דיונות', side: 1, pts: [[66, 1], [130, -20], [P4.rack.x - 4, P4.rack.z + 2]] },
+    { c: '#d0483a', name: 'מאהל בדואי', side: -1, pts: [[66, -1], [100, -25], [P4.tent.x - 1, P4.tent.z + 8]] },
+    { c: '#4ab84a', name: 'מסתור תצפית', side: -1, pts: [[67, 4], [140, 12], [P4.hide.x + 4, P4.hide.z + 3]] },
+    { c: '#2a8ad8', name: 'ים המלח', side: 1, pts: sea },
+    { c: '#8a4ac0', name: 'חורבה עתיקה', side: -1, pts: [...sea.slice(0, 4), [400, 88], [P4.ruin.x + 9, P4.ruin.z + 7]] }];
+  const KIND = ['rock', 'tree', 'rock', 'rock', 'sign'], rocks = [], trees = [], signs = [];
+  TR.forEach(tr => {
+    tr.m = []; let left = 14 + r4r(0, 8);
     for (let i = 0; i < tr.pts.length - 1; i++) {
       const a = tr.pts[i], b = tr.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L; let d = left;
-      for (; d < L; d += 16) { const q = { x: a[0] + dx * d - dz * tr.side * 1.8, z: a[1] + dz * d + dx * tr.side * 1.8, dx, dz }; if (!solids.some(o => Math.hypot(o.x - q.x, o.z - q.z) < o.r + 0.6)) { tr.m.push(q); all.push(q); } }
+      for (; d < L; d += r4r(27, 38)) { const off = tr.side * r4r(1.8, 3.2), q = { x: a[0] + dx * d - dz * off, z: a[1] + dz * d + dx * off, dx, dz, yaw: Math.atan2(dx, dz) + r4r(-0.3, 0.3), tr }; if (!solids.some(o => Math.hypot(o.x - q.x, o.z - q.z) < o.r + 1)) tr.m.push(q); }
       left = d - L;
     }
+    tr.m.forEach((q, i) => { q.kind = i === tr.m.length - 1 ? 'sign' : KIND[(i + TR.indexOf(tr)) % KIND.length]; (q.kind === 'rock' ? rocks : q.kind === 'tree' ? trees : signs).push(q); });
   });
-  const o = new THREE.Object3D(), slabs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.72, 0.64, 0.36), lam(0xd9c9ab, { flatShading: true }), all.length);
-  all.forEach((q, i) => { o.position.set(q.x, Hm(q.x, q.z) + 0.24, q.z); o.rotation.set(0, Math.atan2(q.dx, q.dz), 0); o.updateMatrix(); slabs.setMatrixAt(i, o.matrix); solids.push({ x: q.x, z: q.z, r: 0.42 }); });
-  slabs.castShadow = true; scene.add(slabs);
-  const pg = new THREE.PlaneGeometry(0.5, 0.4);
+  const o = new THREE.Object3D(), put = (im, k, x, y, z, ry, sx = 1, sy = 1, sz = 1, rx = 0) => { o.position.set(x, y, z); o.rotation.set(rx, ry, 0, 'YXZ'); o.scale.set(sx, sy, sz); o.updateMatrix(); im.setMatrixAt(k, o.matrix); };
+  // rocks: three shapes, each stretched its own way
+  rockGeos.forEach(g => g.computeBoundingBox());
+  const ray = new THREE.Raycaster(), rayM = new THREE.Mesh(rockGeos[0], new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const rIM = rockGeos.map((g, gi) => new THREE.InstancedMesh(g, rockMat, rocks.filter((q, i) => i % 3 === gi).length)), rN = [0, 0, 0];
+  rocks.forEach((q, i) => {
+    const gi = i % 3, bb = rockGeos[gi].boundingBox, W = r4r(0.85, 1.5), Hh = r4r(0.6, 1.05), Dp = r4r(0.5, 0.9), sx = W / (bb.max.x - bb.min.x), sy = Hh / (bb.max.y - bb.min.y), sz = Dp / (bb.max.z - bb.min.z), y = Hm(q.x, q.z) - bb.min.y * sy * 0.72;
+    put(rIM[gi], rN[gi]++, q.x, y, q.z, q.yaw, sx, sy, sz); solids.push({ x: q.x, z: q.z, r: Math.max(W, Dp) * 0.5 });
+    // where exactly is the rock's face? shoot rays at it, so the paint sits on the stone and is never buried in it
+    const cy = (bb.max.y + bb.min.y) / 2 * sy + Hh * 0.08, face = sd => { let best = 0; for (const [ux, uy] of [[0, 0], [-0.17, 0.12], [0.17, 0.12], [-0.17, -0.12], [0.17, -0.12]]) { rayM.geometry = rockGeos[gi]; rayM.scale.set(sx, sy, sz); rayM.updateMatrixWorld(true); ray.set(_r3a.set(ux, cy + uy, sd * 9), _r3b.set(0, 0, -sd)); const h = ray.intersectObject(rayM)[0]; if (h) best = Math.max(best, h.point.z * sd); } return best + 0.012; };
+    q.my = y + cy; q.zf = face(1); q.zb = face(-1);
+  });
+  rIM.forEach(m => { m.castShadow = m.receiveShadow = true; scene.add(m); });
+  // trees: a small acacia with the mark painted round its trunk
+  const tr2 = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15, 0.2, 1, 8), lam(0x6a4a30), trees.length), cp2 = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 9, 5), lam(0x5d7a3c, { flatShading: true }), trees.length * 2);
+  trees.forEach((q, i) => {
+    const h = r4r(2.4, 3.3), y = Hm(q.x, q.z); q.h = h; put(tr2, i, q.x, y + h / 2 - 0.1, q.z, q.yaw, 1, h, 1);
+    put(cp2, i * 2, q.x, y + h + 0.1, q.z, 0, 2.2, 0.4, 2.2); put(cp2, i * 2 + 1, q.x + r4r(-0.8, 0.8), y + h + 0.45, q.z + r4r(-0.8, 0.8), 0, 1.3, 0.32, 1.3); solids.push({ x: q.x, z: q.z, r: 0.3 });
+  });
+  tr2.castShadow = cp2.castShadow = true; scene.add(tr2, cp2);
+  // signs: a post with a small board that names the place
+  const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.055, 1.5, 6), lam(0x7a5230), signs.length);
+  signs.forEach((q, i) => { put(posts, i, q.x, Hm(q.x, q.z) + 0.65, q.z, 0); solids.push({ x: q.x, z: q.z, r: 0.25 }); });
+  posts.castShadow = true; scene.add(posts);
+  const pg = new THREE.PlaneGeometry(0.4, 0.3), band = new THREE.CylinderGeometry(0.185, 0.195, 0.34, 8, 1, true, -0.62, 1.24), bg = new THREE.PlaneGeometry(0.95, 0.5);
   TR.forEach(tr => {
-    const tex = C.canvasTex(64, (g, s) => { g.fillStyle = '#f6f3ea'; g.fillRect(0, 0, s, s); g.fillStyle = tr.c; g.fillRect(0, 21, s, 22); });
-    const im = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: tex }), tr.m.length * 2);
-    tr.m.forEach((q, i) => [1, -1].forEach((sd, j) => { const yaw = Math.atan2(q.dx, q.dz); o.position.set(q.x + q.dx * sd * 0.184, Hm(q.x, q.z) + 0.3, q.z + q.dz * sd * 0.184); o.rotation.set(0, sd > 0 ? yaw : yaw + Math.PI, 0); o.updateMatrix(); im.setMatrixAt(i * 2 + j, o.matrix); }));
-    scene.add(im);
+    const stripe = C.canvasTex(64, (g, s) => { g.fillStyle = '#f6f3ea'; g.fillRect(0, 0, s, s); g.fillStyle = tr.c; g.fillRect(0, 21, s, 22); });
+    const mat = lam(0xffffff, { map: stripe }), mr = tr.m.filter(q => q.kind === 'rock'), mt = tr.m.filter(q => q.kind === 'tree'), ms = tr.m.filter(q => q.kind === 'sign');
+    const a = new THREE.InstancedMesh(pg, mat, mr.length * 2), b = new THREE.InstancedMesh(band, mat, mt.length * 2), c = new THREE.InstancedMesh(bg, new THREE.MeshBasicMaterial({ map: C.canvasTex(256, (g, s) => {
+      g.fillStyle = '#7a5230'; g.fillRect(0, 0, s, s); g.fillStyle = '#f4ead0'; g.fillRect(6, 12, s - 12, s - 24); g.fillStyle = '#f6f3ea'; g.fillRect(s - 70, 50, 50, 156); g.fillStyle = tr.c; g.fillRect(s - 70, 102, 50, 52); g.strokeStyle = '#3a2a1a'; g.lineWidth = 3; g.strokeRect(s - 70, 50, 50, 156);
+      g.fillStyle = '#3a2a1a'; g.font = '800 30px sans-serif'; g.textAlign = 'right'; g.textBaseline = 'middle'; g.translate(s - 82, s / 2); g.scale(1, 1.9); g.fillText(tr.name, 0, 0, 160); }) }), ms.length * 2);
+    mr.forEach((q, i) => [1, -1].forEach((sd, j) => { const zz = sd > 0 ? q.zf : -q.zb; put(a, i * 2 + j, q.x + Math.sin(q.yaw) * zz, q.my, q.z + Math.cos(q.yaw) * zz, sd > 0 ? q.yaw : q.yaw + Math.PI); }));
+    mt.forEach((q, i) => [0, 1].forEach(j => put(b, i * 2 + j, q.x, Hm(q.x, q.z) + 1.15, q.z, q.yaw + j * Math.PI)));
+    ms.forEach((q, i) => [1, -1].forEach((sd, j) => { const yaw = Math.atan2(q.dx, q.dz); put(c, i * 2 + j, q.x + q.dx * sd * 0.06, Hm(q.x, q.z) + 1.2, q.z + q.dz * sd * 0.06, sd > 0 ? yaw : yaw + Math.PI); }));
+    scene.add(a, b, c);
   });
   W4.trails = TR;
 }
