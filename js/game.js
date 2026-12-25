@@ -2926,7 +2926,10 @@ flag4(P4.post.x + 1, P4.post.z - 3, 0xffffff, 8); flag4(canIn.x - 2, canIn.z - 2
     { c: '#e8e8e8', name: 'המעיין החם', side: 1, pts: [[218, -300], [380, -385], [462, -428]] },
     { c: '#3a5ad0', name: 'הבאר', side: 1, pts: [[200, 122], [215, 280], [322, 388]] },
     { c: '#7a4a2a', name: 'נחל השיטפונות', side: -1, pts: [[215, 280], [150, 400], [104, 500]] },
-    { c: '#5a5a5a', name: 'בריכת הבוץ', side: 1, pts: [[330, 392], [430, 352], [490, 332]] }];
+    { c: '#5a5a5a', name: 'בריכת הבוץ', side: 1, pts: [[330, 392], [430, 352], [490, 332]] },
+    { c: '#b08a50', name: 'אתר המאובנים', side: -1, pts: [[60, -400], [-150, -392], [-286, -382]] },
+    { c: '#2e8b57', name: 'מטע התמרים', side: 1, pts: [[150, 400], [-50, 382], [-236, 366]] },
+    { c: '#ff7043', name: 'קשת הסלע', side: -1, pts: [[334, 400], [384, 530], [414, 610]] }];
   const KIND = ['rock', 'tree', 'rock', 'rock', 'sign'], rocks = [], trees = [], signs = [];
   TR.forEach(tr => {
     tr.m = []; let left = 14 + r4r(0, 8);
@@ -3349,8 +3352,8 @@ function flyEnd() {
 const flyMode = { name: 'fly', sight: () => null, sug: quietSug('עפים בבאגי המעופף!', flyKeys),
   tick(dt, t, p, kid) {
     const A = FLY, kx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + (panel ? 0 : joy.x), kz = (keys.u ? 1 : 0) - (keys.d ? 1 : 0) + (panel ? 0 : joy.z), air = A.alt > 0.05;
-    A.v = clamp(A.v + (kz > 0 ? 9 : air ? (A.v > 26 ? -3 : 3) : kz < 0 ? -18 : -5) * dt, 0, 34);
-    if (kz > 0 && A.v > 11) A.alt = Math.min(60, A.alt + 6 * dt); else if (kz < 0 && air) A.alt -= 9 * dt;
+    A.v = clamp(A.v + (kz > 0 ? 4.5 : air ? (A.v > 12 ? -2 : 2) : kz < 0 ? -12 : -4) * dt, 0, 16);   // a gentle glide: about 45 to 55 km/h
+    if (kz > 0 && A.v > 7) A.alt = Math.min(60, A.alt + 4 * dt); else if (kz < 0 && air) A.alt -= 6 * dt;
     A.yaw -= kx * (air ? 1.1 : 1.6) * dt * Math.min(1, A.v / 4); const fx = Math.sin(A.yaw), fz = Math.cos(A.yaw), ox = p.x, oz = p.z;
     p.x = clamp(p.x + fx * A.v * dt, -470, 575); p.z = clamp(p.z + fz * A.v * dt, -870, 870);
     const ok = flyLand(p.x, p.z);
@@ -3363,10 +3366,93 @@ const flyMode = { name: 'fly', sight: () => null, sug: quietSug('עפים בבא
   },
   pose(u, t) { u.legs[0].rotation.x = u.legs[1].rotation.x = -1.3; u.arms[0].rotation.x = u.arms[1].rotation.x = -1.15; },
   cam(dt, p) { const fx = Math.sin(FLY.yaw), fz = Math.cos(FLY.yaw), k = Math.min(1, dt * 3.2), d = 12; _r3a.set(p.x - fx * d, Math.max(p.y + 5, Hm(p.x - fx * d, p.z - fz * d) + 2), p.z - fz * d); camera.position.lerp(_r3a, k); _r3a.set(p.x + fx * 3, p.y + 1.6, p.z + fz * 3); controls.target.lerp(_r3a, Math.min(1, dt * 7)); },
-  actions: () => FLY.alt > 0.05 ? [{ ic: '⬇️', text: 'לרדת ולנחות', run: () => hint(C.LITE ? "מושכים את הג'ויסטיק אחורה כדי לרדת" : 'חץ למטה כדי לרדת ולנחות', 3) }] : [{ ic: '🛑', text: 'לרדת מהבאגי', run: () => { if (FLY.v < 6) flyEnd(); else { FLY.v *= 0.3; hint('קודם עוצרים, ואז יורדים', 2.5); } } }] };
+  actions: () => FLY.alt > 0.05 ? [{ ic: '⬇️', text: 'לרדת ולנחות', run: () => hint(C.LITE ? "מושכים את הג'ויסטיק אחורה כדי לרדת" : 'חץ למטה כדי לרדת ולנחות', 3) }] : [{ ic: '🛑', text: 'לרדת מהבאגי', run: () => { if (FLY.v < 4) flyEnd(); else { FLY.v *= 0.3; hint('קודם עוצרים, ואז יורדים', 2.5); } } }] };
 spots.push(c => !c && !riding && !special && near2(FLY.x, FLY.z, 3) && { ic: '🪂', text: 'לעוף בבאגי המעופף', first: true, at: { x: FLY.x, y: Hm(FLY.x, FLY.z) + 1.9, z: FLY.z }, run: flyStart });
+// ---------- more places: a zip line off the lookout hill, a fossil dig, a date grove and a rock arch with an echo ----------
+Object.assign(P5, { zip: { x: P5.look.x + 4, z: P5.look.z + 3 }, fossil: { x: -300, z: -380 }, dates: { x: -250, z: 362 }, arch: { x: 420, z: 620 } });
+flag4(P5.fossil.x + 9, P5.fossil.z + 2, 0xb08a50); flag4(P5.dates.x + 12, P5.dates.z + 2, 0x2e8b57); flag4(P5.arch.x - 7, P5.arch.z - 4, 0xff7043);
+const OMEGA = (() => {   // the cable runs from a post on the hilltop down to a post on the plain
+  const a = P5.zip, b = { x: a.x + 104, z: a.z + 52 }, ya = Hm(a.x, a.z), yb = Hm(b.x, b.z) + 3.2; let hT = 3.4;
+  for (; hT < 14; hT += 0.6) { let ok = true; for (let k = 1; k < 40; k++) { const u = k / 40, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u; if (ya + hT + (yb - ya - hT) * u - Hm(x, z) < 3) { ok = false; break; } } if (ok) break; }
+  const A = V(a.x, ya + hT, a.z), B = V(b.x, yb, b.z), wood = M2(0x6a4a30); scene.add(cyl(V(a.x, ya - 0.3, a.z), A, 0.11, wood), cyl(V(b.x, yb - 3.6, b.z), B, 0.11, wood), cyl(A, B, 0.025, M2(0x3a3a40, 0.4)));
+  for (let i = 1; i < 8 && i * 0.45 < hT - 0.8; i++) scene.add(cyl(V(a.x - 0.25, ya + i * 0.45, a.z + 0.14), V(a.x + 0.25, ya + i * 0.45, a.z + 0.14), 0.025, wood));   // rungs up the post
+  const handle = cyl(V(-0.22, 0, 0), V(0.22, 0, 0), 0.03, M2(0xd0382c, 0.5)); handle.position.copy(A).y -= 0.35; scene.add(handle); solids.push({ x: a.x, z: a.z, r: 0.5 }, { x: b.x, z: b.z, r: 0.5 });
+  return { A, B, L: A.distanceTo(B), u: 0, v: 0, handle };
+})();
+function omegaStart() { busy = true; goal = null; special = omegaMode; OMEGA.u = 0; OMEGA.v = 3; snd('hiss'); star('omega'); updateLegend(); say('אומגה!', 'מחזיקים חזק וגולשים על הכבל עד למטה'); }
+function omegaEnd() { const p = player.position; special = null; busy = false; OMEGA.handle.position.copy(OMEGA.A).y -= 0.35; p.x = OMEGA.B.x - 1.2; p.z = OMEGA.B.z + 1.2; baseY = Hm(p.x, p.z); hop = 1; snd('tok'); famCheer(); snapCam(); updateLegend(); say('איזו אומגה!', 'גלשתם מראש ההר עד למישור. אפשר לטפס שוב ולגלוש עוד פעם'); }
+const omegaMode = { name: 'omega', sight: () => null, sug: quietSug('גולשים באומגה!', 'מחזיקים חזק עד למטה'),
+  tick(dt, t, p, kid) {
+    const Z = OMEGA, sc = KIDS[cur].scale; Z.v = Math.min(15, Z.v + 5 * dt) * (Z.u > 0.86 ? 1 - dt * 2.2 : 1); Z.u = Math.min(1, Z.u + Math.max(2.5, Z.v) * dt / Z.L);
+    _r3b.lerpVectors(Z.A, Z.B, Z.u); Z.handle.position.copy(_r3b).y -= 0.35; p.x = _r3b.x; p.z = _r3b.z; p.y = baseY = _r3b.y - 0.35 - 1.42 * sc; player.rotation.y = Math.atan2(Z.B.x - Z.A.x, Z.B.z - Z.A.z); kid.rotation.x = 0.18;
+    if (Z.u >= 1) { kid.rotation.x = 0; omegaEnd(); }
+  },
+  pose(u, t) { u.arms[0].rotation.x = u.arms[1].rotation.x = -3.05; u.legs[0].rotation.x = 0.5 + Math.sin(t * 5) * 0.15; u.legs[1].rotation.x = 0.3 - Math.sin(t * 5) * 0.15; },
+  cam(dt, p) { const yaw = player.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw); _r3a.set(p.x - fx * 6.5 + fz * 4, p.y + 3.4, p.z - fz * 6.5 - fx * 4); camera.position.lerp(_r3a, Math.min(1, dt * 3.5)); _r3a.set(p.x + fx * 2, p.y + 1, p.z + fz * 2); controls.target.lerp(_r3a, Math.min(1, dt * 7)); },
+  actions: () => [] };
+spots.push(c => !c && !riding && !special && near2(P5.zip.x, P5.zip.z, 2.6) && { ic: '🚡', text: 'לגלוש באומגה', first: true, at: { x: P5.zip.x, y: Hm(P5.zip.x, P5.zip.z) + 2, z: P5.zip.z }, run: omegaStart });
+{ // the fossil dig: three marked squares; in each one a different fossil hides under the sand
+  const kinds = [['ammonite', 'אמוניט', 'שבלול ים ענק שחי כאן כשהמדבר היה ים', 6, 3], ['shell', 'צדפה', 'צדפה מאובנת. פעם כל האזור היה מכוסה מים', -5, 6], ['tooth', 'שן כריש', 'שן של כריש קדום שהפכה לאבן', -2, -7]], st = lam(0xd8cdb4), W = W5.fossils = {};
+  kinds.forEach((q, i) => {
+    const x = P5.fossil.x + q[3], z = P5.fossil.z + q[4], y = Hm(x, z), wood = M2(0x7a5230);
+    [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]].forEach(e => scene.add(cyl(V(x + e[0], y + 0.12, z + e[1]), V(x + e[2], y + 0.12, z + e[3]), 0.03, wood)));
+    const m = i === 0 ? new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.11, 6, 14), st) : i === 1 ? new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 5, 0, Math.PI), st) : new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 4), st);
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y - 0.4, z); scene.add(m);
+    spots.push(c => !c && !riding && !W[q[0]] && near2(x, z, 2.2) && { ic: '⛏️', text: 'לחפור בזהירות', first: true, at: { x, y: y + 1.3, z }, run: () => {
+      W[q[0]] = (W[q[0]] || 0); const n = (W['_' + q[0]] = (W['_' + q[0]] || 0) + 1); snd('tok'); puff(x, y + 0.2, z, 4); m.position.y = y - 0.4 + n * 0.17;
+      if (n < 3) { hint('משהו מציץ מהחול... חופרים עוד', 2.5); return; }
+      W[q[0]] = true; snd('ok'); const all = kinds.every(k => W[k[0]] === true); say('מצאתם ' + q[1] + '!', q[2]); if (all) { star('fossils'); famCheer(); }
+    } });
+  });
+  sign4(P5.fossil.x + 9, P5.fossil.z - 3, -Math.PI / 2, 1.4, 0.9, (c, s) => { c.font = '800 70px sans-serif'; c.fillText('אתר מאובנים', s / 2, 230); c.font = '700 44px sans-serif'; c.fillText('חופרים בעדינות בריבועים', s / 2, 320); });
+}
+{ // the date grove: shake a palm and the dates fall
+  const trunk = lam(0x7a5a3a), leaf = lam(0x4e8a3a, { side: THREE.DoubleSide }), dateM = lam(0x6a3a1a), palms = [];
+  for (let i = 0; i < (C.LITE ? 6 : 9); i++) {
+    const a = i * 2.4, r = 3 + (i % 3) * 3.4, x = P5.dates.x + Math.cos(a) * r, z = P5.dates.z + Math.sin(a) * r, y = Hm(x, z), h = 4.2 + (i % 4) * 0.5, g = new THREE.Group(); g.position.set(x, y, z);
+    g.add(cyl(V(0, -0.2, 0), V(0.25, h, 0), 0.2, trunk)); for (let k = 0; k < 7; k++) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 2.6), leaf), b = k * 0.9; l.position.set(0.25 + Math.sin(b) * 1.15, h - 0.25, Math.cos(b) * 1.15); l.rotation.set(0.5, b, 0, 'YXZ'); g.add(l); }
+    const bunch = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), dateM); bunch.position.set(0.25, h - 0.55, 0.3); g.add(bunch); g.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(g); solids.push({ x, z, r: 0.45 }); palms.push({ x, z, y, h, g, bunch, t: 0 });
+  }
+  W5.palms = palms; W5.dates = [];
+  spots.push(c => { if (c || riding) return null; const q = palms.find(q => near2(q.x, q.z, 1.9)); return q && { ic: '🌴', text: 'לנער את הדקל', first: true, at: { x: q.x, y: q.y + 2, z: q.z }, run: () => {
+    q.t = 1.2; snd('tok'); for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), dateM); m.position.set(q.x + 0.25 + (Math.random() - 0.5) * 1.6, q.y + q.h - 0.6, q.z + 0.3 + (Math.random() - 0.5) * 1.6); scene.add(m); W5.dates.push({ m, gy: q.y + 0.07, vy: 0, life: 14 }); }
+    if (!S.done.dates) { star('dates'); say('תמרים!', 'ניערתם את הדקל והתמרים נפלו. מתוקים כמו דבש'); } else hint('עוד תמרים נופלים מהדקל. אוספים וטועמים', 3);
+  } }; });
+}
+{ // the rock arch, and its echo
+  const x = P5.arch.x, z = P5.arch.z, y = Hm(x, z), st = lam(0xb8876a, { flatShading: true });
+  [[-6.5, 0, 2.6, 12.5], [6.5, 0, 2.8, 12]].forEach(q => { const m = new THREE.Mesh(rockGeos[0], st); m.position.set(x + q[0], y + q[3] / 2 - 0.4, z); m.scale.set(q[2], q[3] * 0.62, 2.2); m.castShadow = true; scene.add(m); solids.push({ x: x + q[0], z, r: 2 }); });
+  const top = new THREE.Mesh(rockGeos[1 % rockGeos.length], st); top.position.set(x, y + 12.6, z); top.scale.set(11.5, 1.6, 2.2); top.castShadow = true; scene.add(top);
+  spots.push(c => !c && !riding && near2(x, z, 6) && { ic: '📣', text: 'לצעוק ולשמוע הד', first: true, at: { x, y: y + 1.8, z }, run: () => { snd('shout'); hop = 1; [0.7, 1.3, 1.8].forEach(d => setTimeout(() => snd('shout'), d * 1000)); if (!S.done.arch) { star('arch'); say('קשת סלע והד!', 'הרוח והמים פיסלו את הקשת במשך אלפי שנים. הקול חוזר מהסלע כמו הד'); } else hint('הההד... הד... ד...', 3); } });
+}
+// ---------- more to do at the places that had a single action ----------
+spots.push(c => !c && !riding && FLOCK.near && { ic: '🐑', text: 'ללטף את הכבשים', at: { x: FLOCK.x - 1.5, y: Hm(FLOCK.x, FLOCK.z) + 1.2, z: FLOCK.z - 1.5 }, run: () => { FLOCK.pet = 2.5; snd('grunt'); setTimeout(() => snd('grunt'), 500); if (!S.done.petsheep) { star('petsheep'); say('מֶה! מֶה!', 'הכבשים קופצות משמחה. הצמר שלהן רך וחם'); } else hint('הכבשים קופצות ופועות: מֶה!', 3); } });
+{ // baking pita on the saj by the Bedouin tent
+  const x = P4.tent.x + 6, z = P4.tent.z + 7, y = Hm(x, z), B = W5.saj = { s: 0, t: 0 };
+  for (let i = 0; i < 7; i++) { const a = i * 0.9, m = new THREE.Mesh(rockGeos[i % 3], lam(0x6a625a)); m.position.set(x + Math.cos(a) * 0.62, y + 0.1, z + Math.sin(a) * 0.62); m.scale.setScalar(0.2); scene.add(m); }
+  const saj = new THREE.Mesh(new THREE.SphereGeometry(0.6, 14, 6, 0, Math.PI * 2, 0, 1.0), M2(0x2a2a2e, 0.5)); saj.position.set(x, y + 0.05, z); scene.add(saj);
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 12), new THREE.MeshBasicMaterial({ color: 0xff7a20 })); glow.rotation.x = -Math.PI / 2; glow.position.set(x, y + 0.08, z); scene.add(glow);
+  const pita = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.03, 14), lam(0xf0dcae)); pita.position.set(x, y + 0.67, z); pita.visible = false; scene.add(pita); solids.push({ x, z, r: 0.7 });
+  const T = ['ללוש בצק לפיתה', 'לשטח ולהניח על הסאג\'', 'להפוך את הפיתה', 'לאכול פיתה חמה'], IC = ['🫓', '🫓', '🔄', '😋'];
+  spots.push(c => !c && !riding && near2(x, z, 2.6) && { ic: IC[B.s], text: T[B.s], first: true, at: { x, y: y + 1.4, z }, run: () => {
+    if (B.s === 0) { snd('pop'); hop = 1; hint('לשים קמח ומים, וללוש טוב טוב', 3); }
+    else if (B.s === 1) { snd('hiss'); pita.visible = true; pita.material.color.setHex(0xf0dcae); hint('הפיתה נאפית על הסאג\' החם', 3); }
+    else if (B.s === 2) { snd('tok'); pita.material.color.setHex(0xd8a868); puff(x, y + 0.8, z, 3); hint('ריח של פיתה טרייה!', 3); }
+    else { snd('eat'); pita.visible = false; if (!S.done.pita) { star('pita'); famCheer(); say('פיתה מהסאג\'!', 'ככה הבדואים אופים לחם במדבר: בצק דק על מחבת קמורה מעל האש'); } else hint('טעים! אפשר לאפות עוד אחת', 3); }
+    B.s = (B.s + 1) % 4;
+  } });
+}
+{ // a photo from the hide
+  const fl = document.createElement('div'); fl.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:55'; document.body.appendChild(fl); W5.flashEl = fl;
+  spots.push(c => !c && !riding && near2(P4.hide.x + 0.3, P4.hide.z, 2.4) && { ic: '📷', text: 'לצלם את היעלים', at: { x: P4.hide.x + 0.4, y: Hm(P4.hide.x, P4.hide.z) + 1.9, z: P4.hide.z + 0.6 }, run: () => { player.rotation.y = -Math.PI / 2; snd('tok'); W5.flash = 0.9; fl.style.opacity = 0.9; W5.photos = (W5.photos || 0) + 1; if (!S.done.photo) { star('photo'); say('תמונה מעולה!', 'צילמתם את היעלים שותים, בלי להפריע להם. ככה מתנהגים חוקרי טבע'); } else hint('עוד תמונה. צילמתם כבר ' + W5.photos + ' תמונות', 3); } });
+}
+function moreTick(dt, t) {
+  if (W5.flash > 0) { W5.flash = Math.max(0, W5.flash - dt * 2.2); W5.flashEl.style.opacity = W5.flash; }
+  for (const q of W5.palms) if (q.t > 0) { q.t -= dt; q.g.rotation.z = Math.sin(q.t * 22) * 0.05 * q.t; }
+  for (let i = W5.dates.length - 1; i >= 0; i--) { const q = W5.dates[i]; q.vy -= 9 * dt; q.m.position.y = Math.max(q.gy, q.m.position.y + q.vy * dt); if ((q.life -= dt) <= 0) { scene.remove(q.m); W5.dates.splice(i, 1); } }
+}
 function round5Tick(dt, t, east) {
-  const p = player.position;
+  const p = player.position; moreTick(dt, t);
   if (W5.mudT && ((W5.mudT -= dt) <= 0 || special === floatMode)) { const washed = special === floatMode; mudOff(); if (washed) hint('הים שטף את הבוץ. העור חלק ונעים', 3.5); }
   if (W5.bucketT > 0) { W5.bucketT -= dt; W5.bucket.position.y = W5.bucketY - Math.sin(Math.min(1, (2.2 - W5.bucketT) / 2.2) * Math.PI) * 1.4; }
   if (W5.springAt && Math.hypot(p.x - W5.springAt.x, p.z - W5.springAt.z) < 45 && (W5.stT = (W5.stT || 0) - dt) <= 0) { W5.stT = 0.7; puff(W5.springAt.x + (Math.random() - 0.5) * 3, W5.springAt.y + 0.3, W5.springAt.z + (Math.random() - 0.5) * 3, 1); }
@@ -3379,6 +3465,9 @@ function round5Tick(dt, t, east) {
   if (once('lookout', 9, P5.look, 'הר התצפית!', 'מכאן רואים את כל המדבר: הדיונות, ים המלח והמכתש')) return;
   if (once('wellsee', 14, P5.well, 'באר במדבר!', 'מכאן שואבים מים בדלי וממלאים את השוקת לחיות')) return;
   if (once('mudsee', 16, P5.mud, 'בריכת בוץ!', 'הבוץ השחור של ים המלח. אפשר להתמרח בו')) return;
+  if (once('fossilsee', 14, P5.fossil, 'אתר מאובנים!', 'בשלושת הריבועים מסתתרים מאובנים. חופרים בעדינות כדי לגלות אותם')) return;
+  if (once('datesee', 15, P5.dates, 'מטע תמרים!', 'מנערים דקל, והתמרים נופלים למטה')) return;
+  if (once('archsee', 14, P5.arch, 'קשת סלע!', 'עמדו מתחת לקשת וצעקו. הסלע יחזיר לכם הד')) return;
 }
 // ---------- a shepherd and his flock, wandering the whole desert ----------
 const FLOCK = (() => {
@@ -3405,10 +3494,11 @@ const FLOCK = (() => {
       const tx = F.x - fx * sh.row + fz * sh.lat + Math.sin(t * 0.21 + sh.w) * 0.9, tz = F.z - fz * sh.row - fx * sh.lat + Math.cos(t * 0.17 + sh.w) * 0.9, dx = tx - sh.x, dz = tz - sh.z, L = Math.hypot(dx, dz), v = L < 0.5 ? 0 : Math.min(2.4, L * 1.2);
       if (v) { sh.x += dx / L * v * dt; sh.z += dz / L * v * dt; sh.yaw += wrapA(Math.atan2(dx, dz) - sh.yaw) * Math.min(1, dt * 5); }
       sh.mv += ((v ? 1 : 0) - sh.mv) * Math.min(1, dt * 4); sh.ph += dt * (4 + v * 5) * sh.mv; sh.gy = Hm(sh.x, sh.z);
-      const g = 1 - sh.mv, bob = Math.abs(Math.sin(sh.ph)) * 0.03 * sh.mv;   // standing still, the sheep lowers its head to graze
+      const g = 1 - sh.mv, bob = Math.abs(Math.sin(sh.ph)) * 0.03 * sh.mv + (F.pet > 0 ? Math.abs(Math.sin(t * 9 + k)) * 0.14 : 0);   // standing still, the sheep lowers its head to graze
       put(wool, k, sh, 0, 0.56 + bob, 0, 0, 1, 0.82, 1.3); put(head, k, sh, 0, 0.66 - 0.36 * g + bob, 0.5 - 0.06 * g, 0.2 + 0.9 * g, 1, 1, 1);
       [[-0.14, 0.24], [0.14, 0.24], [-0.14, -0.24], [0.14, -0.24]].forEach((q, j) => put(legs, k * 4 + j, sh, q[0], 0.18, q[1], Math.sin(sh.ph + (j % 3 ? Math.PI : 0)) * 0.5 * sh.mv, 1, 1, 1));
     });
+    if (F.pet > 0) F.pet -= dt;
     wool.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = legs.instanceMatrix.needsUpdate = true;
     if (F.near && started && !S.done.shepherd) { star('shepherd', 2); snd('ok'); say('רועה צאן!', 'הוא מוביל את הכבשים שלו אל המרעה ואל המים. הכבשים הולכות אחריו לכל מקום'); }
   };
@@ -3429,6 +3519,7 @@ const WMAP = (() => {
     { n: 'מאהל בדואי', ic: '🛖', x: P4.tent.x, z: P4.tent.z, c: '#d0483a' }, { n: 'מסתור תצפית', ic: '👀', x: P4.hide.x, z: P4.hide.z, c: '#3a9a3a' }, { n: 'חורבה עתיקה', ic: '🏛️', x: P4.ruin.x, z: P4.ruin.z, c: '#8a4ac0' },
     { n: 'מכתש החולות', ic: '🧪', x: P5.crater.x, z: P5.crater.z, c: '#e05a9a' }, { n: 'הר התצפית', ic: '🔭', x: P5.look.x, z: P5.look.z, c: '#2ab0a0' }, { n: 'המעיין החם', ic: '♨️', x: P5.spring.x, z: P5.spring.z, c: '#9a9a9a' },
     { n: 'הבאר', ic: '🪣', x: P5.well.x, z: P5.well.z, c: '#3a5ad0' }, { n: 'נחל השיטפונות', ic: '🌧️', x: P5.wadi.x, z: P5.wadi.z, c: '#7a4a2a' }, { n: 'בריכת הבוץ', ic: '🖐️', x: P5.mud.x, z: P5.mud.z, c: '#5a5a5a' },
+    { n: 'אתר המאובנים', ic: '🦴', x: P5.fossil.x, z: P5.fossil.z, c: '#b08a50' }, { n: 'מטע התמרים', ic: '🌴', x: P5.dates.x, z: P5.dates.z, c: '#2e8b57' }, { n: 'קשת הסלע', ic: '📣', x: P5.arch.x, z: P5.arch.z, c: '#ff7043' },
     { n: 'הטרקטורון', ic: '🏍️', x: ATV.x, z: ATV.z, live: true }, { n: 'הבאגי המעופף', ic: '🪂', x: FLY.x, z: FLY.z, live: true }, { n: 'הרועה והכבשים', ic: '🐑', x: FLOCK.x, z: FLOCK.z, live: true }, { n: 'הגמל', ic: '🐪', x: Life.dbg.CAMEL.x, z: Life.dbg.CAMEL.z, live: true }];
   function paintBase() {   // the ground, coloured by what it is: sand, dunes, mountains, water
     const c = document.createElement('canvas'); c.width = W; c.height = Hh; const b = c.getContext('2d'), im = b.createImageData(W, Hh), d = im.data;
@@ -3608,4 +3699,4 @@ window.__dbg.Quest = Quest;
 if (C.LITE) touchUI = initTouch({ joy, keys, runAction, dirPress, panelEl, closePanel, isPanel: () => panel });
 C.start();
 Object.assign(window.__dbg, { CLIFF, CL, CRAG, cliffStart, rapStart, cliffTop, THERMS, skyOn, skyOff, SKY, AMB });
-Object.assign(window.__dbg, { W4, CN, BOARD, P4, CANYON, canEnter, canRap, canLand, boardStart, boardEnd, floatStart, floatEnd, keepIn, round4Tick, snapCam, sp: () => special, canOut, FLOCK, WMAP, toolRun, W5, ATV, atvStart, atvEnd, eastKeep, FLY, flyStart, flyEnd });
+Object.assign(window.__dbg, { W4, CN, BOARD, P4, CANYON, canEnter, canRap, canLand, boardStart, boardEnd, floatStart, floatEnd, keepIn, round4Tick, snapCam, sp: () => special, canOut, FLOCK, WMAP, toolRun, W5, ATV, atvStart, atvEnd, eastKeep, FLY, flyStart, flyEnd, OMEGA, omegaStart, P5 });
