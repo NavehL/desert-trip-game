@@ -1957,7 +1957,7 @@ function stage4Tick(dt, t) {
   const p = player.position, K = S.peak;
   lookK += ((special ? 0 : C.smooth(7, 22, p.y)) - lookK) * Math.min(1, dt * 2);
   scene.fog.density = (0.0105 - 0.0073 * lookK) * W4fog;   // from high up the haze thins and the far view opens
-  Peak.tick(lookK, env.tod);
+  Peak.tick(lookK, env.tod, W4.eastK);
   if (!started || gliding || special || Math.hypot(p.x, p.z) < 40 || (p.x > 38 && C.eastEdge(p.x, p.z) < 2)) return;
   const q = C.trailAt(p.x, p.z);
   if (!K.head && q.d < 3 && q.s > 0.02) { K.head = 1; star('trail'); say('שביל מסומן!', 'עקבו אחרי הסימון: לבן, אדום, לבן. הוא מוביל לפסגה'); }
@@ -3096,7 +3096,7 @@ const boardMode = { name: 'board', sight: () => null, sug: quietSug('מתגלש�
     const B = BOARD, kx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + (panel ? 0 : joy.x), kz = (keys.u ? 1 : 0) - (keys.d ? 1 : 0) + (panel ? 0 : joy.z), g = slope4(p);
     if (kx) B.yaw -= kx * 1.5 * dt; else if (g.m > 0.05) B.yaw += wrapA(Math.atan2(-g.gx, -g.gz) - B.yaw) * Math.min(1, dt * 0.9);
     const fx = Math.sin(B.yaw), fz = Math.cos(B.yaw), down = -(g.gx * fx + g.gz * fz);
-    B.v = clamp(B.v + (9.5 * down - 0.2 * B.v - 0.55 - (kz < 0 ? 7 : 0)) * dt, 0, 16); B.t += dt; B.dist += B.v * dt; B.top = Math.max(B.top, B.v);
+    B.v = clamp(B.v + (9.5 * down - 0.2 * B.v - 0.55 - (kz < 0 ? 7 : 0)) * dt, 0, 20); B.t += dt; B.dist += B.v * dt; B.top = Math.max(B.top, B.v);
     p.x += fx * B.v * dt; p.z += fz * B.v * dt; keepIn(p); p.y = baseY = Hm(p.x, p.z) + 0.07;
     player.rotation.y = B.yaw + 1.15; kid.rotation.x = 0.12; kid.rotation.z = -0.1 - kx * 0.25;
     B.mine.position.set(p.x, p.y - 0.03, p.z); B.mine.rotation.set(-Math.atan(-down), B.yaw, 0);

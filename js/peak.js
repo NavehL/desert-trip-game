@@ -94,7 +94,7 @@ const landMat = new THREE.MeshStandardMaterial({ color: 0xcdb990, roughness: 1 }
   const far = new THREE.Mesh(flat(new THREE.RingGeometry(199, 880, 72, 1, 1.0, Math.PI * 2 - 2.0)), landMat); far.position.y = -2.7; scene.add(far);
 }
 const seaMat = new THREE.MeshBasicMaterial({ color: 0x86b6c2, transparent: true, opacity: 0, fog: false, depthWrite: false });
-const sea = new THREE.Mesh(flat(new THREE.RingGeometry(200, 846, 64, 1, -1.0, 2.0)), seaMat); sea.position.y = -2.6; sea.renderOrder = 1; scene.add(sea);
+const sea = new THREE.Mesh(flat(new THREE.RingGeometry(200, 846, 64, 1, -1.0, 2.0)), seaMat); sea.position.y = -2.85; sea.renderOrder = 1; scene.add(sea);
 const moabMat = new THREE.MeshBasicMaterial({ color: 0xd9a0a0, transparent: true, opacity: 0, fog: false, side: THREE.DoubleSide, depthWrite: false });
 const moab = (() => {
   const n = 80, pos = [], idx = [];
@@ -109,8 +109,8 @@ const moab = (() => {
 const C3 = a => a.map(c => new THREE.Color(c)), SEA = C3([0x9cc4c8, 0x4f7896, 0x122036]), MOAB = C3([0xe0a59c, 0x6c5c8a, 0x161c30]);
 const mix = (a, t, out) => t < 0.5 ? out.lerpColors(a[0], a[1], t * 2) : out.lerpColors(a[1], a[2], (t - 0.5) * 2);
 // k: how high the kid stands (0 in the camp, 1 on the summit); tod: time of day
-export function tick(k, tod) {
+export function tick(k, tod, east = 0) {
   const o = Math.min(1, k * 1.7);
-  sea.visible = moab.visible = o > 0.02; seaMat.opacity = o * 0.95; moabMat.opacity = o * 0.9;
+  moab.visible = o > 0.02; sea.visible = o > 0.02 && east < 0.5;   // out in the east the real Dead Sea is there: two sheets of water at one height would flicker seaMat.opacity = o * 0.95; moabMat.opacity = o * 0.9;
   mix(SEA, tod, seaMat.color); mix(MOAB, tod, moabMat.color);
 }

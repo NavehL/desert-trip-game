@@ -144,12 +144,12 @@ const eastZW = x => 24 + 116 * smooth(60, 200, x);
 const eastEdge = (x, z) => Math.max(Math.abs(z) - eastZW(x), 38 - x);   // below zero inside the open east
 const duneK = (x, z) => 1 - smooth(0.62, 1, Math.hypot(x - EAST.DUNE.x, z - EAST.DUNE.z) / EAST.DUNE.r);
 function duneH(x, z) {
-  const a = fbm(x * 0.011 + 40, z * 0.011 + 9, 3), rid = 1 - Math.abs(2 * a - 1), dx = x - EAST.DUNE.x, dz = z - EAST.DUNE.z;
-  return Math.max(0, 11 * Math.pow(rid, 1.6) + 3.2 * (fbm(x * 0.05 + 7, z * 0.05 + 70, 2) - 0.3) + 15 * Math.exp(-(dx * dx + dz * dz) / (2 * 34 * 34)));
+  const a = fbm(x * 0.014 + 40, z * 0.014 + 9, 3), rid = 1 - Math.abs(2 * a - 1), dx = x - EAST.DUNE.x, dz = z - EAST.DUNE.z;
+  return Math.max(0, 19 * Math.pow(rid, 1.9) + 3.2 * (fbm(x * 0.05 + 7, z * 0.05 + 70, 2) - 0.3) + 27 * Math.exp(-(dx * dx + dz * dz) / (2 * 30 * 30)));
 }
 const CAN = (() => {   // the slot canyon: a curve on the plateau, and how deep the floor is along it
   const cv = new THREE.CatmullRomCurve3([[188, 72], [205, 86], [222, 84], [240, 98], [258, 96], [274, 110], [290, 108], [302, 118]].map(q => new THREE.Vector3(q[0], 0, q[1])), false, 'catmullrom', 0.5);
-  const LEN = cv.getLength(), n = Math.floor(LEN / 0.5), pts = cv.getSpacedPoints(n), ds = LEN / n, END = 102, LIPS = [32, 56, 80], DROPS = [7, 10, 6.5], CAPW = 14;
+  const LEN = cv.getLength(), n = Math.floor(LEN / 0.5), pts = cv.getSpacedPoints(n), ds = LEN / n, END = 102, LIPS = [32, 56, 80], DROPS = [12, 18, 10], CAPW = 14;
   const at = s => {
     const f = Math.max(0, Math.min(n - 1e-6, s / ds)), i = Math.floor(f), a = pts[i], b = pts[i + 1], k = f - i, tx = (b.x - a.x) / ds, tz = (b.z - a.z) / ds, ex = s < 0 ? s : 0;
     return { x: a.x + (b.x - a.x) * k + tx * ex, z: a.z + (b.z - a.z) * k + tz * ex, tx, tz, nx: tz, nz: -tx };
@@ -317,6 +317,7 @@ function Hm(x, z) {
     dune.position.y = 0.03; dune.receiveShadow = true; dune.renderOrder = -1; scene.add(dune);
   }
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 1100), LITE ? new THREE.MeshLambertMaterial({ color: 0x3fb7c2, transparent: true, opacity: 0.86 }) : new THREE.MeshStandardMaterial({ color: 0x2f9fb0, transparent: true, opacity: 0.84, roughness: 0.12, metalness: 0.3, emissive: 0x0a3a44, emissiveIntensity: 0.35 }));
+  sea.material.polygonOffset = true; sea.material.polygonOffsetFactor = -2; sea.material.polygonOffsetUnits = -4;
   sea.rotation.x = -Math.PI / 2; sea.position.set(EAST.SHORE + 440, EAST.SEA, 0); scene.add(sea);
   for (let i = 0; i <= CAN.n; i++) { const q = CAN.at(i * CAN.ds); CAN.topS[i] = H(q.x, q.z, true) + 0.1; }
   CAN.floorY = s => { const f = Math.max(0, Math.min(CAN.n - 1e-6, s / CAN.ds)), i = Math.floor(f); return CAN.topS[i] + (CAN.topS[i + 1] - CAN.topS[i]) * (f - i) - CAN.D(s); };
