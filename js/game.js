@@ -1365,7 +1365,7 @@ function playerTick(dt, t) {
     if (goal && avoid > 0) { avoid -= dt; const c = Math.cos(1.3), sn = Math.sin(1.3) * avoidSide, ax = dx * c - dz * sn; dz = dx * sn + dz * c; dx = ax; }
     const sl = riding || special ? 0 : (Hm(p.x + dx * 0.6, p.z + dz * 0.6) - Hm(p.x, p.z)) / 0.6;   // uphill is slower, downhill a little faster
     if (sl > 0.2 && !S.peak.slow && Math.hypot(p.x, p.z) > 44) { S.peak.slow = 1; hint('עלייה! בעלייה הולכים לאט יותר', 3.5); }
-    const ox = p.x, oz = p.z, stepLen = Math.min((swimming ? 1.7 : 3.4) * (backing ? 0.55 : 1) * Math.max(0.5, Math.min(1.12, 1 - sl * 1.25)) * dt, dgo);
+    const ox = p.x, oz = p.z, stepLen = Math.min((swimming ? 1.7 : 3.4 * W4run) * (backing ? 0.55 : 1) * Math.max(0.5, Math.min(1.12, 1 - sl * 1.25)) * dt, dgo);
     p.x += dx * stepLen; p.z += dz * stepLen; collide(p);
     // a camel does not swim: on its back, water and the jumping rock push you back
     if (riding && [...POOLS.map(q => [q.x, q.z, q.r + 1.8]), [PLATFORM.x, PLATFORM.z, PLATFORM.r + 1.4]].some(q => { const d = Math.hypot(p.x - q[0], p.z - q[1]); return d < q[2] && d < Math.hypot(ox - q[0], oz - q[1]); })) { p.x = ox; p.z = oz; }
@@ -1797,6 +1797,7 @@ function suggest() {
   const qs = Quest.sug(); if (qs && !qs.native && !gliding && !riding) return qs.v;
   if (gliding) return ['גולשים בגלשון!', 'חץ ימינה ושמאלה כדי לפנות. חץ למעלה מאט, חץ למטה צולל'];
   if (riding) return ['רוכבים על הגמל!', 'החיצים מובילים אותו. רווח כדי לרדת'];
+  if (p.x > 46 && C.eastEdge(p.x, p.z) < 2) return W4.sug();
   if (Math.hypot(p.x, p.z) > 47) return Math.hypot(p.x - C.SUMMIT.x, p.z - C.SUMMIT.z) < 6 ? quietSug('על הפסגה!', 'גשו אל הגלשון כדי לגלוש למטה. השלט מראה את השביל חזרה לחניון') : quietSug('בשביל אל הפסגה', 'עקבו אחרי הסימון: לבן, אדום, לבן');
   // the kid picks the job: whatever is in the hands decides which one we talk about
   if (k === 'stone' || k === 'wood') focus = 'fire'; else if (TENT_KINDS.includes(k)) focus = 'tent';
@@ -1900,6 +1901,7 @@ Life.init(ctx); Hunt.init(ctx);
 S.peak = {};
 function keepIn(p) {   // the kid walks the open plain, the marked trail and the summit; the cliffs are too steep to climb
   const r = Math.hypot(p.x, p.z); if (r <= 46) return;
+  if (p.x > 38 && C.eastEdge(p.x, p.z) < 2) { eastKeep(p); return; }   // the wide east
   if (Math.hypot(p.x - C.SUMMIT.x, p.z - C.SUMMIT.z) < C.SUMMIT.r + 0.3) return;
   const q = C.trailAt(p.x, p.z); if (q.d <= 2.3) return;
   if (q.d < 9) { const k = 2.3 / q.d; p.x = q.x + (p.x - q.x) * k; p.z = q.z + (p.z - q.z) * k; }
@@ -1954,9 +1956,9 @@ function lookoutCam(dt) {   // the camera climbs with the kid; the higher they s
 function stage4Tick(dt, t) {
   const p = player.position, K = S.peak;
   lookK += ((special ? 0 : C.smooth(7, 22, p.y)) - lookK) * Math.min(1, dt * 2);
-  scene.fog.density = 0.0105 - 0.0073 * lookK;   // from high up the haze thins and the far view opens
+  scene.fog.density = (0.0105 - 0.0073 * lookK) * W4fog;   // from high up the haze thins and the far view opens
   Peak.tick(lookK, env.tod);
-  if (!started || gliding || special || Math.hypot(p.x, p.z) < 40) return;
+  if (!started || gliding || special || Math.hypot(p.x, p.z) < 40 || (p.x > 38 && C.eastEdge(p.x, p.z) < 2)) return;
   const q = C.trailAt(p.x, p.z);
   if (!K.head && q.d < 3 && q.s > 0.02) { K.head = 1; star('trail'); say('שביל מסומן!', 'עקבו אחרי הסימון: לבן, אדום, לבן. הוא מוביל לפסגה'); }
   else if (!K.turn && q.d < 3 && q.s > 0.15) { K.turn = 1; say('השביל פונה', 'כשהסימון נוטה הצידה, פונים לכיוון שלו'); }
@@ -2840,9 +2842,321 @@ function ambTick(dt, t) {
 }
 function round3Tick(dt, t) { cliffTick(dt, t); thermalTick(dt, t); ambTick(dt, t); }
 
+// ======================= round 4: the wide east — plateau, slot canyon, dunes, the Dead Sea =======================
+const { EAST, CAN } = C;
+let W4fog = 1, W4run = 1, W4sky = null;
+const W4 = { rs: 987654321, said: {}, board: false, eastK: 0 };
+const r4 = () => { W4.rs = (W4.rs * 16807) % 2147483647; return W4.rs / 2147483647; }, r4r = (a, b) => a + (b - a) * r4();
+const rockLM = C.LITE ? new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: THREE.DoubleSide });
+const lam = (color, extra) => C.LITE ? new THREE.MeshLambertMaterial(Object.assign({ color }, extra)) : M2(color, 0.95, extra);
+const adult4 = (shirt, shorts, hair, skin, scale) => ({ scale, head: 0.8, skin, hair, eye: 0x4a4030, shirt, print: shirt, shorts, shoe: 0x3a3a3e, hat: 0x111111, hatType: 'cap' });
+function flag4(x, z, color, h = 7) {   // a tall flag marks each place from far away
+  const y = Hm(x, z); scene.add(cyl(V(x, y - 0.3, z), V(x, y + h, z), 0.05, M2(0xd8d8d8, 0.5)));
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.05), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })); f.position.set(x + 0.85, y + h - 0.6, z); scene.add(f); return f;
+}
+function sign4(x, z, yaw, w, h, draw) {
+  const y = Hm(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw; scene.add(g);
+  const wood = M2(0x7a5230); g.add(cyl(V(-w / 2 + 0.08, -0.2, 0), V(-w / 2 + 0.08, 1.0 + h, 0), 0.04, wood), cyl(V(w / 2 - 0.08, -0.2, 0), V(w / 2 - 0.08, 1.0 + h, 0), 0.04, wood));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: C.canvasTex(512, (c, s) => { c.fillStyle = '#f4ead0'; c.fillRect(0, 0, s, s); c.fillStyle = '#7a4a22'; c.fillRect(0, 0, s, 14); c.fillRect(0, s - 14, s, 14); c.fillStyle = '#3a2a1a'; c.textAlign = 'center'; draw(c, s); }) }));
+  m.position.set(0, 1.0 + h / 2, 0.03); g.add(m);
+  const bk = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0x8a6238 })); bk.rotation.y = Math.PI; bk.position.set(0, 1.0 + h / 2, 0.02); g.add(bk); solids.push({ x, z, r: 0.5 }); return g;
+}
+function herd4(list, tint, horns) {   // simple four-legged animals, drawn as three or four instanced meshes
+  const n = list.length, o = new THREE.Object3D(), cc = new THREE.Color(), mat = lam(0xffffff);
+  const body = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.4, 0.86), mat, n), head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.22, 0.34), mat, n), legs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.075, 0.46, 0.075), mat, n * 4);
+  const hr = horns ? new THREE.InstancedMesh(new THREE.TorusGeometry(0.2, 0.025, 5, 10, 2.4), lam(0x4a3a2a), n * 2) : null;
+  list.forEach((a, i) => {
+    const sc = a.sc || 1, y = Hm(a.x, a.z), cy = Math.cos(a.yaw), sy = Math.sin(a.yaw), put = (m, k, lx, ly, lz, rx = 0, rz = 0) => { o.position.set(a.x + (lx * cy + lz * sy) * sc, y + ly * sc, a.z + (-lx * sy + lz * cy) * sc); o.rotation.set(rx, a.yaw, rz, 'YXZ'); o.scale.setScalar(sc); o.updateMatrix(); m.setMatrixAt(k, o.matrix); };
+    put(body, i, 0, 0.66, 0); put(head, i, 0, a.down ? 0.42 : 0.98, 0.52, a.down ? 0.9 : 0.15);
+    [[-0.12, 0.3], [0.12, 0.3], [-0.12, -0.3], [0.12, -0.3]].forEach((q, j) => put(legs, i * 4 + j, q[0], 0.23, q[1]));
+    if (hr) [-1, 1].forEach((sd, j) => put(hr, i * 2 + j, sd * 0.07, a.down ? 0.55 : 1.13, a.down ? 0.5 : 0.36, a.down ? 2.2 : 1.2, 0));
+    cc.setHex(a.c || tint).multiplyScalar(0.85 + 0.3 * r4()); body.setColorAt(i, cc); head.setColorAt(i, cc); for (let j = 0; j < 4; j++) legs.setColorAt(i * 4 + j, cc);
+    solids.push({ x: a.x, z: a.z, r: 0.45 * sc });
+  });
+  [body, head, legs].forEach(m => { m.instanceColor.needsUpdate = true; m.castShadow = true; scene.add(m); }); if (hr) scene.add(hr);
+}
+
+// ---------- places on the plateau ----------
+const P4 = { rack: { x: 212, z: -40 }, tent: { x: 150, z: -50 }, hide: { x: EAST.POND.x + 11, z: EAST.POND.z }, ruin: { x: EAST.HILL.x, z: EAST.HILL.z }, shore: { x: 0, z: 0 }, post: { x: 61, z: 4 } };
+{ let x = EAST.SHORE - 20; while (x < EAST.XMAX && C.H(x, 0) > EAST.SEA) x += 0.5; P4.shore.x = x; }   // where the water line is
+const canIn = CAN.at(-2.5);
+const eastFree = (x, z, pad = 0) => {
+  if (C.eastEdge(x, z) > -3 - pad || x > P4.shore.x - 6 || x < 50) return false;
+  if (x > CAN.box[0] - 4 && x < CAN.box[1] + 4 && z > CAN.box[2] - 4 && z < CAN.box[3] + 4) { const q = CAN.near(x, z); if (Math.abs(q.u) < 17 && q.s > -9 && q.s < CAN.END + 17) return false; }
+  for (const k in P4) if (Math.hypot(x - P4[k].x, z - P4[k].z) < 9 + pad) return false;
+  return Math.hypot(x - EAST.POND.x, z - EAST.POND.z) > 8;
+};
+{ // rocks, shrubs and acacias across the plateau
+  const pick = (n, ok) => { const out = []; for (let i = 0; i < n * 30 && out.length < n; i++) { const x = r4r(50, P4.shore.x), z = r4r(-140, 140); if (ok(x, z)) out.push([x, z]); } return out; };
+  const o = new THREE.Object3D(), cc = new THREE.Color();
+  const rocks = pick(C.LITE ? 110 : 260, (x, z) => eastFree(x, z) && C.duneK(x, z) < 0.1), rk = new THREE.InstancedMesh(rockGeos[0], rockMat, rocks.length);
+  rocks.forEach((q, i) => { const s = r4() < 0.12 ? r4r(1.3, 2.4) : r4r(0.3, 0.9); o.position.set(q[0], Hm(q[0], q[1]) + 0.1 * s, q[1]); o.rotation.set(r4r(0, 6), r4r(0, 6), 0); o.scale.set(s, s * r4r(0.6, 1), s * r4r(0.8, 1.2)); o.updateMatrix(); rk.setMatrixAt(i, o.matrix); if (s > 1.2) solids.push({ x: q[0], z: q[1], r: s * 0.75 }); });
+  rk.castShadow = rk.receiveShadow = true; scene.add(rk);
+  const shrubs = pick(C.LITE ? 130 : 320, (x, z) => eastFree(x, z, -4) && C.duneK(x, z) < 0.3), sh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), lam(0xffffff, { flatShading: true }), shrubs.length);
+  shrubs.forEach((q, i) => { const s = r4r(0.5, 1.3); o.position.set(q[0], Hm(q[0], q[1]) + 0.18 * s, q[1]); o.rotation.set(0, r4r(0, 6), 0); o.scale.set(s, s * 0.62, s); o.updateMatrix(); sh.setMatrixAt(i, o.matrix); sh.setColorAt(i, cc.setHex(r4() < 0.3 ? 0x9a9a62 : 0x6f8050).multiplyScalar(r4r(0.8, 1.15))); });
+  sh.instanceColor.needsUpdate = true; scene.add(sh);
+  const trees = pick(C.LITE ? 34 : 70, (x, z) => eastFree(x, z, 2) && C.duneK(x, z) < 0.05), tr = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.2, 1, 6), lam(0x6a4a30), trees.length), cp = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 9, 5), lam(0x5d7a3c, { flatShading: true }), trees.length * 2);
+  trees.forEach((q, i) => {
+    const h = r4r(2.2, 3.8), s = h / 3, y = Hm(q[0], q[1]); o.rotation.set(0, r4r(0, 6), r4r(-0.12, 0.12)); o.position.set(q[0], y + h / 2 - 0.1, q[1]); o.scale.set(s, h, s); o.updateMatrix(); tr.setMatrixAt(i, o.matrix);
+    o.rotation.set(0, 0, 0); o.position.set(q[0], y + h + 0.1, q[1]); o.scale.set(2.3 * s, 0.42 * s, 2.3 * s); o.updateMatrix(); cp.setMatrixAt(i * 2, o.matrix);
+    o.position.set(q[0] + r4r(-0.9, 0.9) * s, y + h + 0.45 * s, q[1] + r4r(-0.9, 0.9) * s); o.scale.set(1.4 * s, 0.34 * s, 1.4 * s); o.updateMatrix(); cp.setMatrixAt(i * 2 + 1, o.matrix);
+    solids.push({ x: q[0], z: q[1], r: 0.3 });
+  });
+  tr.castShadow = cp.castShadow = true; scene.add(tr, cp);
+}
+// the signpost just past the gap, and the flags
+sign4(P4.post.x, P4.post.z, -Math.PI / 2, 1.5, 1.5, (c, s) => {
+  c.font = '800 62px sans-serif'; c.fillText('המדבר הגדול', s / 2, 96); c.font = '700 44px sans-serif';
+  [['#f08a24', 'נחל קניוני'], ['#f2d22a', 'דיונות'], ['#2a8ad8', 'ים המלח'], ['#d0483a', 'מאהל בדואי'], ['#4ab84a', 'מסתור תצפית'], ['#8a4ac0', 'חורבה עתיקה']].forEach((q, i) => { const y = 168 + i * 56; c.fillStyle = q[0]; c.fillRect(s - 96, y - 34, 40, 40); c.fillStyle = '#3a2a1a'; c.textAlign = 'right'; c.fillText(q[1], s - 116, y); });
+});
+flag4(P4.post.x + 1, P4.post.z - 3, 0xffffff, 8); flag4(canIn.x - 2, canIn.z - 2, 0xf08a24); flag4(P4.rack.x - 2.5, P4.rack.z, 0xf2d22a); flag4(P4.shore.x - 9, 6, 0x2a8ad8); flag4(P4.tent.x - 5, P4.tent.z - 4, 0xd0483a); flag4(P4.hide.x + 2, P4.hide.z + 3, 0x4ab84a); flag4(P4.ruin.x + 3, P4.ruin.z + 3, 0x8a4ac0, 5);
+
+// ---------- the slot canyon ----------
+const CANYON = (() => {
+  const ss = []; for (let s = -6; s <= CAN.END + CAN.CAPW; s += 0.75) ss.push(s);
+  for (const l of CAN.LIPS) ss.push(l - 0.02, l + 0.27); ss.push(CAN.END + 0.01, CAN.END + 1.2); ss.sort((a, b) => a - b);
+  const NC = 17, pos = [], col = [], uvs = [], idx = [], idxCap = [], Dm = s => CAN.D(Math.min(s, CAN.END)) * (1 - smooth(CAN.END, CAN.END + 1.2, s)), topAt = s => CAN.floorY(s) + CAN.D(s);
+  ss.forEach(s => {
+    const c = CAN.at(s), D = Dm(s), wf = CAN.wf(Math.min(s, CAN.END)), wt = wf + (0.6 + 0.05 * D) * smooth(0, 3, D), fy = topAt(Math.min(s, CAN.LEN)) - D;
+    for (let k = 0; k < NC; k++) {
+      const side = k < 8 ? -1 : k > 8 ? 1 : 0, m = side < 0 ? k : 16 - k, f = (m - 3) / 4; let u = 0, y = fy, kind = 2;
+      if (m === 0) { u = CAN.CAPW; kind = 0; } else if (m === 1) { u = 10.5; kind = 0; } else if (m === 2) { u = wt + 3.2; kind = 0; } else if (m === 3) { u = wt; kind = 0; }
+      else if (m === 7) u = wf; else if (k !== 8) { u = wt + (wf - wt) * f + (fbm(s * 0.35 + side * 17, f * D * 0.3 + 3, 3) - 0.5) * 0.6 * Math.min(1, D / 2); kind = 1; }
+      u *= side; const x = c.x + c.nx * u, z = c.z + c.nz * u;
+      if (kind < 2) { const top = C.H(x, z, true) + 0.1; y = kind ? top + (fy - top) * f : top; }
+      pos.push(x, y, z); uvs.push((x + 140) / 280, 1 - (z + 140) / 280);
+      const dk = smooth(0, 1.5, D), mix = (r, g, b) => col.push(1 + (r - 1) * dk, 1 + (g - 1) * dk, 1 + (b - 1) * dk);
+      if (kind === 0) { if (m === 3) mix(0.9, 0.78, 0.62); else col.push(1, 1, 1); } else if (k === 8) mix(0.92, 0.88, 0.82);
+      else if (m === 7) { const q = 0.84 + 0.16 * Math.sin(y * 1.85); mix(0.88 * q, 0.6 * q, 0.42 * q); }
+      else { const n1 = fbm(s * 0.3, y * 0.45, 3), q = (0.84 + 0.16 * Math.sin(y * 1.85 + n1 * 5)) * (Math.sin(y * 0.9 + 1.3) > 0.8 ? 0.72 : 1); col.push(0.88 * q, 0.6 * q, 0.42 * q); }
+    }
+  });
+  for (let j = 0; j < ss.length - 1; j++) for (let k = 0; k < NC - 1; k++) { const a = j * NC + k, b = a + 1, c = a + NC, d = c + 1; (k < 3 || k > 12 || k === 7 || k === 8 ? idxCap : idx).push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx.concat(idxCap)); g.addGroup(0, idx.length, 0); g.addGroup(idx.length, idxCap.length, 1); g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, [rockLM, EAST.mat]); mesh.receiveShadow = true; scene.add(mesh);
+  const steel = M2(0xb8bcc4, 0.35, { metalness: 0.8 }), wm = new THREE.MeshStandardMaterial({ color: 0x2a8c8c, transparent: true, opacity: 0.8, roughness: 0.1, metalness: 0.3, emissive: 0x0a3a44, emissiveIntensity: 0.5 });
+  const lips = CAN.LIPS.map((l, i) => {
+    const a = CAN.at(l - 0.55), b = CAN.at(l + 0.42), top = CAN.floorY(l - 0.55), bot = CAN.floorY(l + 1.2);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.018, 6, 14), steel); ring.position.set(a.x, top + 0.09, a.z); scene.add(ring);
+    const rope = mkLine(ropeMats[1]); setLine(rope, a.x, top + 0.09, a.z, b.x, bot + 0.1, b.z);
+    if (i < 2) { const c = CAN.at(l + 2.3), w = new THREE.Mesh(new THREE.CircleGeometry(Math.min(1.7, CAN.wf(l + 2.3) - 0.1), 20), wm); w.rotation.x = -Math.PI / 2; w.position.set(c.x, bot + 0.07, c.z); scene.add(w); }
+    return { l, ax: a.x, ay: top + 0.09, az: a.z, top, bot, pool: i < 2 };
+  });
+  sign4(canIn.x + CAN.at(0).nx * 4.5, canIn.z + CAN.at(0).nz * 4.5, Math.atan2(-CAN.at(0).tx, -CAN.at(0).tz), 1.1, 1.0, (c, s) => { c.font = '800 78px sans-serif'; c.fillText('נחל קניוני', s / 2, 150); c.font = '600 46px sans-serif'; c.fillText('שלושה מפלים יבשים', s / 2, 250); c.fillText('יורדים רק עם חבל,', s / 2, 340); c.fillText('רתמה וקסדה', s / 2, 400); });
+  return { lips, line: mkLine(ropeMats[1]), topAt };
+})();
+CANYON.line.visible = false;
+const CN = { s: 0, u: 0, seg: 0, st: '', y: 0, v: 0, ph: 0, tap: 0, mv: 0, dir: 1, tokT: 0 };
+const cnMax = () => CN.seg < 3 ? CAN.LIPS[CN.seg] - 0.45 : CAN.END - 2.5, cnMin = () => CN.seg ? CAN.LIPS[CN.seg - 1] + 0.9 : -1.2;
+function canPlace() { const p = player.position, c = CAN.at(CN.s); p.x = c.x + c.nx * CN.u; p.z = c.z + c.nz * CN.u; p.y = baseY = CAN.floorY(CN.s); }
+function canEnter() {
+  const q = CAN.near(player.position.x, player.position.z); busy = true; goal = null; kidLook(false); special = canMode; CN.seg = 0; CN.st = 'walk'; CN.s = Math.max(0.3, q.s); CN.u = clamp(q.u, -1.2, 1.2); CN.dir = 1; CN.mv = 0;
+  cliffGear(true); snd('zip'); canPlace(); star('canyonin'); updateLegend();
+  say('נכנסים לנחל הקניוני!', 'קסדה ורתמה עליכם. הולכים עד המפל, ושם משתלשלים בחבל');
+}
+function canLeave(sOut) {
+  const p = player.position, c = CAN.at(sOut), kid = kidMeshes[cur]; special = null; busy = false; CN.st = ''; cliffGear(false); kid.rotation.x = 0; CANYON.line.visible = false;
+  p.x = c.x; p.z = c.z; p.y = baseY = Hm(p.x, p.z); player.rotation.y = Math.atan2(-c.tx, -c.tz); snapCam(); updateLegend();
+}
+function canRap() {
+  if (CN.st !== 'walk' || CN.seg > 2) return; const L = CANYON.lips[CN.seg], s0 = CN.s, u0 = CN.u, c = CAN.at(L.l), y0 = player.rotation.y, yUp = Math.atan2(-c.tx, -c.tz), da = wrapA(yUp - y0); CN.st = 'rapgo'; snd('zip'); updateLegend();
+  tween(0.9, k => { CN.s = s0 + (L.l - 0.3 - s0) * k; CN.u = u0 * (1 - k); canPlace(); player.rotation.y = y0 + da * k; }, () => {
+    CN.st = 'rap'; CN.y = L.top; CN.v = 0; CN.ph = 0; CANYON.line.visible = true; updateLegend();
+    say(['המפל הראשון!', 'המפל השני, הגבוה ביותר!', 'המפל האחרון!'][CN.seg], C.LITE ? 'החזיקו את הכפתור הכתום כדי לגלוש בחבל. הרגליים דוחפות מהסלע' : 'החזיקו את החץ למטה כדי לגלוש בחבל. הרגליים דוחפות מהסלע');
+  });
+}
+function canLand() {
+  const L = CANYON.lips[CN.seg], p = player.position, kid = kidMeshes[cur]; kid.rotation.x = 0; CANYON.line.visible = false; CN.seg++; CN.st = 'walk'; CN.s = L.l + 1.3; CN.u = 0; CN.dir = 1; canPlace();
+  { const c = CAN.at(CN.s); player.rotation.y = Math.atan2(c.tx, c.tz); } hop = 1; snd('tok'); updateLegend();
+  if (L.pool) { snd('splash'); splashAt(p.x, p.y + 0.1, p.z, 9); }
+  if (CN.seg === 3) { star('canyon', 3); snd('ok'); say('ירדתם את כל המפלים!', 'שלושה מפלים בחבל, כמו מטיילים אמיתיים. בסוף הנחל יש שביל שעולה החוצה'); }
+  else say(L.pool ? 'נחתתם בגב קטן!' : 'נחתתם!', 'ממשיכים ללכת בתוך הקניון עד המפל הבא');
+}
+function canOut() { busy = false; fade(() => { canLeave(-3); }, () => { famCheer(); say('יצאתם מהנחל הקניוני!', 'השביל החזיר אתכם לכניסה. אפשר לרדת שוב'); }); }
+const canMode = { name: 'canyon', sight: () => null,
+  get sug() { return CN.st === 'rap' || CN.st === 'rapgo' ? quietSug('משתלשלים במפל!', C.LITE ? 'החזיקו את הכפתור הכתום כדי לגלוש בחבל' : 'החזיקו את החץ למטה כדי לגלוש בחבל') : CN.seg === 3 ? quietSug('בתחתית הנחל הקניוני', 'לכו עד הסוף. שם יש שביל שעולה החוצה') : quietSug('בנחל הקניוני', 'לכו בין הקירות עד המפל, ושם משתלשלים בחבל'); },
+  tick(dt, t, p, kid) {
+    const sc = KIDS[cur].scale, kx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + (panel ? 0 : joy.x), kz = (keys.u ? 1 : 0) - (keys.d ? 1 : 0) + (panel ? 0 : joy.z);
+    CN.tap = Math.max(0, CN.tap - dt);
+    if (CN.st === 'walk') {
+      player.rotation.y -= kx * 2.3 * dt; let mv = 0;
+      if (kz) {
+        const yaw = player.rotation.y, st = 2.8 * (kz < 0 ? -0.55 : 1) * dt, q = CAN.near(p.x + Math.sin(yaw) * st, p.z + Math.cos(yaw) * st), s0 = CN.s, u0 = CN.u;
+        CN.s = clamp(q.s, cnMin(), cnMax()); const w = Math.max(0.1, CAN.wf(CN.s) - 0.35); CN.u = clamp(q.u, -w, w); mv = Math.min(1, Math.hypot(CN.s - s0, CN.u - u0) / Math.abs(st));
+        const c = CAN.at(CN.s), fw = Math.sin(yaw) * c.tx + Math.cos(yaw) * c.tz; CN.dir += ((fw * kz >= 0 ? 1 : -1) - CN.dir) * Math.min(1, dt * 2);
+        if (CN.seg === 0 && q.s < -0.9) { canLeave(-2.4); hint('יצאתם מהנחל הקניוני', 3); return; }
+        if (CN.seg < 3 && CN.s > cnMax() - 0.05 && !W4.said['lip' + CN.seg]) { W4.said['lip' + CN.seg] = 1; hint('מפל! מכאן יורדים רק בחבל', 4); updateLegend(); }
+      }
+      CN.mv += (mv - CN.mv) * Math.min(1, dt * 10); CN.ph += dt * 11 * CN.mv; canPlace(); p.y += Math.abs(Math.sin(CN.ph)) * 0.03 * CN.mv + Math.sin(hop * Math.PI) * 0.28; kid.rotation.x = 0;
+    } else if (CN.st === 'rap') {
+      const L = CANYON.lips[CN.seg], go = (kz < 0 || keys.space || CN.tap > 0) ? 1 : 0;
+      CN.v += (go * 3.3 - CN.v) * Math.min(1, dt * 5); CN.y -= CN.v * dt; CN.ph += CN.v * dt * 1.5;
+      const bounce = Math.abs(Math.sin(CN.ph)) * 0.5 * Math.min(1, CN.v / 2), c = CAN.at(L.l + 0.45 + bounce);
+      p.set(c.x, CN.y, c.z); baseY = p.y; kid.rotation.x = -0.72; player.rotation.y = Math.atan2(-c.tx, -c.tz);
+      setLine(CANYON.line, L.ax, L.ay, L.az, p.x - c.tx * 0.05, p.y + 0.47 * sc, p.z - c.tz * 0.05);
+      if (CN.v > 1 && (CN.tokT -= dt) <= 0) { CN.tokT = 0.65; snd('zip'); }
+      if (CN.y <= L.bot + 0.05) canLand();
+    }
+  },
+  pose(u, t) {
+    const a = Math.sin(CN.ph);
+    if (CN.st === 'rap') { u.arms[0].rotation.x = u.arms[1].rotation.x = -1.15; u.legs[0].rotation.x = u.legs[1].rotation.x = -0.95 + Math.abs(a) * 0.35 * Math.min(1, CN.v / 2); }
+    else { u.legs[0].rotation.x = a * 0.75 * CN.mv; u.legs[1].rotation.x = -a * 0.75 * CN.mv; u.arms[0].rotation.x = -a * 0.6 * CN.mv; u.arms[1].rotation.x = a * 0.6 * CN.mv; }
+  },
+  cam(dt, p) {
+    const k = Math.min(1, dt * 3);
+    if (CN.st === 'rap') { const L = CANYON.lips[CN.seg], c = CAN.at(L.l + 6.5); _r3a.set(c.x, Math.max(L.bot + 1.4, p.y - 0.6), c.z); camera.position.lerp(_r3a, k); _r3a.set(p.x, p.y + 0.8, p.z); controls.target.lerp(_r3a, Math.min(1, dt * 6)); return; }
+    const cs = clamp(CN.s - 5.4 * CN.dir, -5, CAN.END - 1), c = CAN.at(cs); _r3a.set(c.x, Math.max(CAN.floorY(clamp(cs, 0, CAN.END - 1)), p.y) + 2.7, c.z); camera.position.lerp(_r3a, k);
+    _r3a.set(p.x, p.y + 0.8, p.z); controls.target.lerp(_r3a, Math.min(1, dt * 6));
+  },
+  actions: () => CN.st === 'rap' ? [{ ic: '⬇️', text: 'לגלוש למטה', run: () => { CN.tap = 0.6; } }]
+    : CN.st !== 'walk' ? [] : CN.seg < 3 && CN.s > cnMax() - 2.2 ? [{ ic: '🧗', text: 'להשתלשל במפל', run: canRap }]
+    : CN.seg === 3 && CN.s > CAN.END - 9 ? [{ ic: '🥾', text: 'לעלות בשביל החוצה', run: canOut }] : [] };
+
+// ---------- the dunes and the sandboard ----------
+const BOARD = (() => {
+  const { x, z } = P4.rack, y = Hm(x, z), wood = M2(0x7a5230), g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
+  g.add(cyl(V(-1.1, -0.2, 0), V(-1.1, 1.15, 0), 0.05, wood), cyl(V(1.1, -0.2, 0), V(1.1, 1.15, 0), 0.05, wood), cyl(V(-1.2, 1.05, 0), V(1.2, 1.05, 0), 0.04, wood));
+  const geo = new THREE.BoxGeometry(0.36, 0.04, 1.3), cols = [0xe8482a, 0x2a9ad0, 0xf2c22a];
+  cols.forEach((c, i) => { const b = new THREE.Mesh(geo, M2(c, 0.6)); b.position.set(-0.7 + i * 0.7, 0.62, 0.2); b.rotation.x = -1.2; b.castShadow = true; g.add(b); });
+  const mine = new THREE.Mesh(geo, M2(0xe8482a, 0.6)); mine.castShadow = true; mine.visible = false; mine.scale.setScalar(0.72); mine.rotation.order = 'YXZ'; scene.add(mine);
+  solids.push({ x, z, r: 1.3 });
+  sign4(x + 2.6, z - 1, -Math.PI / 2, 1.0, 0.8, (c, s) => { c.font = '800 80px sans-serif'; c.fillText('מגלשות חול', s / 2, 190); c.font = '600 48px sans-serif'; c.fillText('קחו מגלשה, טפסו', s / 2, 300); c.fillText('לראש הדיונה והתגלשו', s / 2, 364); });
+  return { mine, yaw: 0, v: 0, t: 0, dist: 0, pt: 0, top: 0 };
+})();
+const slope4 = p => { const gx = (Hm(p.x + 1.5, p.z) - Hm(p.x - 1.5, p.z)) / 3, gz = (Hm(p.x, p.z + 1.5) - Hm(p.x, p.z - 1.5)) / 3; return { gx, gz, m: Math.hypot(gx, gz) }; };
+function boardStart() {
+  const p = player.position, g = slope4(p); busy = true; goal = null; special = boardMode; BOARD.yaw = Math.atan2(-g.gx, -g.gz); BOARD.v = 2.2; BOARD.t = 0; BOARD.dist = 0; BOARD.top = 0; snd('hiss'); star('dunego'); updateLegend();
+  say('מתגלשים!', C.LITE ? "הג'ויסטיק ימינה ושמאלה כדי לפנות" : 'חץ ימינה ושמאלה כדי לפנות. חץ למטה בולם');
+}
+function boardEnd() {
+  const kid = kidMeshes[cur], long = BOARD.dist > 70; special = null; busy = false; kid.rotation.x = 0; kid.rotation.z = 0; player.rotation.y = BOARD.yaw; hop = 1; snd('tok'); star('dune', 2); if (long) star('dunelong', 2); if (long) famCheer(); snapCam(); updateLegend();
+  if (long) say('גלישת ענק!', 'ירדתם את כל הדיונה. מטפסים שוב למעלה ומתגלשים שוב'); else say('איזו גלישה!', 'ככל שמטפסים גבוה יותר, הגלישה ארוכה ומהירה יותר');
+}
+const boardMode = { name: 'board', sight: () => null, sug: quietSug('מתגלשים במורד הדיונה!', C.LITE ? "הג'ויסטיק ימינה ושמאלה כדי לפנות" : 'חץ ימינה ושמאלה כדי לפנות. חץ למטה בולם'),
+  tick(dt, t, p, kid) {
+    const B = BOARD, kx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + (panel ? 0 : joy.x), kz = (keys.u ? 1 : 0) - (keys.d ? 1 : 0) + (panel ? 0 : joy.z), g = slope4(p);
+    if (kx) B.yaw -= kx * 1.5 * dt; else if (g.m > 0.05) B.yaw += wrapA(Math.atan2(-g.gx, -g.gz) - B.yaw) * Math.min(1, dt * 0.9);
+    const fx = Math.sin(B.yaw), fz = Math.cos(B.yaw), down = -(g.gx * fx + g.gz * fz);
+    B.v = clamp(B.v + (9.5 * down - 0.2 * B.v - 0.55 - (kz < 0 ? 7 : 0)) * dt, 0, 16); B.t += dt; B.dist += B.v * dt; B.top = Math.max(B.top, B.v);
+    p.x += fx * B.v * dt; p.z += fz * B.v * dt; keepIn(p); p.y = baseY = Hm(p.x, p.z) + 0.07;
+    player.rotation.y = B.yaw + 1.15; kid.rotation.x = 0.12; kid.rotation.z = -0.1 - kx * 0.25;
+    B.mine.position.set(p.x, p.y - 0.03, p.z); B.mine.rotation.set(-Math.atan(-down), B.yaw, 0);
+    if (B.v > 3 && (B.pt -= dt) <= 0) { B.pt = 0.11; puff(p.x - fx * 0.6, p.y + 0.08, p.z - fz * 0.6, 2); }
+    if ((B.t > 1.2 && B.v < 0.7) || C.duneK(p.x, p.z) <= 0.01) boardEnd();
+  },
+  pose(u, t) { u.legs[0].rotation.x = 0.45; u.legs[1].rotation.x = -0.45; u.arms[0].rotation.x = -1.2 + Math.sin(t * 3) * 0.1; u.arms[1].rotation.x = 0.9; },
+  cam(dt, p) { const fx = Math.sin(BOARD.yaw), fz = Math.cos(BOARD.yaw), k = Math.min(1, dt * 3.5); _r3a.set(p.x - fx * 7.2, p.y + 3.6, p.z - fz * 7.2); camera.position.lerp(_r3a, k); _r3a.set(p.x + fx * 1.5, p.y + 0.6, p.z + fz * 1.5); controls.target.lerp(_r3a, Math.min(1, dt * 7)); },
+  actions: () => [{ ic: '✋', text: 'לעצור', run: () => { BOARD.v = 0; BOARD.t = 2; } }] };
+spots.push(c => !c && !riding && near2(P4.rack.x, P4.rack.z, 3) && (W4.board
+  ? { ic: '↩️', text: 'להחזיר את המגלשה', at: { x: P4.rack.x, y: Hm(P4.rack.x, P4.rack.z) + 1, z: P4.rack.z }, run: () => { W4.board = false; BOARD.mine.visible = false; snd('tok'); hint('החזרתם את המגלשה למתקן', 3); updateLegend(); } }
+  : { ic: '🏂', text: 'לקחת מגלשת חול', first: true, at: { x: P4.rack.x, y: Hm(P4.rack.x, P4.rack.z) + 1, z: P4.rack.z }, run: () => { W4.board = true; BOARD.mine.visible = true; snd('pop'); star('boardtake'); updateLegend(); say('לקחתם מגלשת חול!', 'טפסו איתה לראש דיונה גבוהה. משם מתגלשים למטה'); } }));
+spots.push(c => W4.board && !riding && !onTree && C.duneK(player.position.x, player.position.z) > 0.12 && slope4(player.position).m > 0.16 && { ic: '🏂', text: 'להתגלש במורד הדיונה', first: true, at: { x: player.position.x, y: player.position.y + 1, z: player.position.z }, run: boardStart });
+
+// ---------- the Dead Sea ----------
+{ // salt lumps along the water line
+  const n = C.LITE ? 40 : 90, m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.3, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, emissive: 0x9aa0a8, emissiveIntensity: 0.45, flatShading: true }), n), o = new THREE.Object3D();
+  for (let i = 0; i < n; i++) { const z = r4r(-128, 128); let x = EAST.SHORE - 15; while (x < EAST.XMAX && Hm(x, z) > EAST.SEA + 0.12) x += 0.6; x += r4r(-2.5, 7); const s = r4r(0.5, 1.6); o.position.set(x, Math.max(Hm(x, z), EAST.SEA - 0.25) + 0.05, z); o.rotation.set(r4r(0, 3), r4r(0, 3), 0); o.scale.set(s, s * r4r(0.5, 1.1), s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }
+  scene.add(m);
+  sign4(P4.shore.x - 9, -3, -Math.PI / 2, 1.2, 0.9, (c, s) => { c.font = '800 84px sans-serif'; c.fillText('ים המלח', s / 2, 170); c.font = '600 46px sans-serif'; c.fillText('המקום הנמוך בעולם', s / 2, 268); c.fillText('צפים על הגב.', s / 2, 344); c.fillText('לא מכניסים את הראש למים', s / 2, 404); });
+}
+function floatStart() {
+  busy = true; goal = null; special = floatMode; kidLook(true); snd('splash'); splashAt(player.position.x, EAST.SEA, player.position.z, 8); updateLegend();
+  if (!S.done.deadsea) { star('deadsea', 3); famCheer(); say('צפים בים המלח!', 'המים כל כך מלוחים, שאי אפשר לשקוע בהם. זה המקום הנמוך ביותר בעולם'); } else hint('צפים על הגב. המים המלוחים מחזיקים אתכם למעלה', 4);
+}
+function floatEnd() { const kid = kidMeshes[cur]; special = null; busy = false; kid.rotation.x = 0; baseY = Hm(player.position.x, player.position.z); snd('splash'); hint('יצאתם מהמים. המלח מתייבש לבן על העור', 3.5); updateLegend(); }
+const floatMode = { name: 'float', sight: () => null, sug: quietSug('צפים בים המלח', 'שוכבים על הגב ונחים. כדי לצאת, חוזרים אל החוף'),
+  tick(dt, t, p, kid) {
+    const sc = KIDS[cur].scale, kx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + (panel ? 0 : joy.x), kz = (keys.u ? 1 : 0) - (keys.d ? 1 : 0) + (panel ? 0 : joy.z);
+    player.rotation.y -= kx * 1.4 * dt;
+    if (kz) {
+      const yaw = player.rotation.y, st = 1.35 * (kz < 0 ? -0.6 : 1) * dt, nx = Math.min(EAST.XMAX, p.x + Math.sin(yaw) * st), zw = C.eastZW(nx) - 3, nz = clamp(p.z + Math.cos(yaw) * st, -zw, zw);
+      p.x = nx; p.z = nz; if (Hm(nx, nz) > EAST.SEA - 0.36 * sc) { floatEnd(); return; }
+    }
+    p.y = baseY = EAST.SEA - 0.2 + Math.sin(t * 1.6) * 0.04; kid.rotation.x += (-1.42 - kid.rotation.x) * Math.min(1, dt * 5);
+    ripple.material.opacity = 0.5 * (1 - (t * 0.6) % 1); ripple.position.set(p.x - Math.sin(player.rotation.y) * 0.5, EAST.SEA + 0.02, p.z - Math.cos(player.rotation.y) * 0.5); ripple.scale.setScalar(1.5 + ((t * 0.6) % 1) * 3);
+  },
+  pose(u, t) { u.arms[0].rotation.x = -0.5 + Math.sin(t * 1.4) * 0.25; u.arms[1].rotation.x = -0.5 - Math.sin(t * 1.4) * 0.25; u.legs[0].rotation.x = Math.sin(t * 1.8) * 0.12; u.legs[1].rotation.x = -Math.sin(t * 1.8) * 0.12; },
+  cam(dt, p) { const yaw = player.rotation.y, k = Math.min(1, dt * 3); _r3a.set(p.x - Math.sin(yaw) * 5.6, p.y + 4.6, p.z - Math.cos(yaw) * 5.6); camera.position.lerp(_r3a, k); _r3a.set(p.x, p.y + 0.3, p.z); controls.target.lerp(_r3a, Math.min(1, dt * 6)); },
+  actions: () => [{ ic: '👋', text: 'לנופף מהמים', run: () => { snd('shout'); famCheer(); hint('איזה כיף לצוף!', 2.5); } }] };
+spots.push(c => !c && !riding && !S.done.salt && player.position.x > P4.shore.x - 5 && player.position.x < P4.shore.x + 2 && { ic: '🧂', text: 'לאסוף גביש מלח', at: { x: player.position.x, y: player.position.y + 0.6, z: player.position.z }, run: () => { star('salt'); snd('ok'); say('גביש מלח!', 'כשמי ים המלח מתאדים בשמש, המלח נשאר ומתגבש על החוף'); updateLegend(); } });
+
+// ---------- the Bedouin tent, the hide by the water hole and the old ruin ----------
+{
+  const { x, z } = P4.tent, y = Hm(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = 0.5; scene.add(g);
+  const cloth = new THREE.MeshStandardMaterial({ color: 0x3a2e28, roughness: 1, side: THREE.DoubleSide }), pole = M2(0x6a4a30);
+  const roof = new THREE.PlaneGeometry(7.4, 4.6, 6, 4); roof.rotateX(-Math.PI / 2); { const ps = roof.attributes.position; for (let i = 0; i < ps.count; i++) { const px = ps.getX(i), pz = ps.getZ(i); ps.setY(i, 2.25 - Math.abs(pz) * 0.36 - 0.14 * Math.cos(px * 2.55) - 0.1); } roof.computeVertexNormals(); }
+  const rf = new THREE.Mesh(roof, cloth); rf.castShadow = true; g.add(rf);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 1.5), cloth); back.position.set(0, 0.72, -2.3); g.add(back);
+  for (const px of [-3.6, -1.2, 1.2, 3.6]) { g.add(cyl(V(px, 0, 0), V(px, 2.2, 0), 0.05, pole)); for (const pz of [-2.3, 2.3]) g.add(cyl(V(px, 0, pz), V(px, 1.42, pz), 0.04, pole)); }
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 3), new THREE.MeshBasicMaterial({ map: C.canvasTex(128, (c, s) => { for (let i = 0; i < 16; i++) { c.fillStyle = ['#a8322a', '#2a2a40', '#e8d8b0', '#c8862a'][i % 4]; c.fillRect(0, i * s / 16, s, s / 16); } }) })); rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.04, -0.3); g.add(rug);
+  for (const q of [[-2, -1.4, 0xa8322a], [0, -1.6, 0xc8862a], [2, -1.4, 0x2a5a8a]]) { const cu = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.22, 0.6), M2(q[2])); cu.position.set(q[0], 0.15, q[1]); g.add(cu); }
+  const pit = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, 0.12, 14), M2(0x2a2420)); pit.position.set(1.2, 0.07, 1.2); g.add(pit);
+  const saj = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 6, 0, Math.PI * 2, 0, 0.6), M2(0x1c1c1e, 0.5, { metalness: 0.6 })); saj.position.set(1.2, -0.12, 1.2); g.add(saj);
+  const pot = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), M2(0xc8a23a, 0.4, { metalness: 0.7 })); pot.position.set(0.5, 0.2, 1.0); g.add(pot);
+  const host = makeKid(adult4(0xf0ece0, 0xf0ece0, 0x2a2420, 0xb8845a, 1.6)); host.position.set(x + 0.2, y, z + 1.6); host.rotation.y = 2.6; scene.add(host); W4.host = host;
+  solids.push({ x: host.position.x, z: host.position.z, r: 0.4 }, { x: x - 2.6, z: z - 1.6, r: 1.3 }, { x: x + 2.4, z: z + 0.2, r: 1.3 });
+  herd4((C.LITE ? [[-9, 5], [-11, 2], [-7, 8]] : [[-9, 5], [-11, 2], [-7, 8], [-13, 6], [-10, 9], [-6, 4]]).map((q, i) => ({ x: x + q[0], z: z + q[1], yaw: r4r(0, 6), sc: r4r(0.7, 0.95), down: i % 2 === 0, c: [0x2a2420, 0x6a4a30, 0xe8e0d0][i % 3] })), 0x6a4a30, false);
+  herd4([{ x: x + 7, z: z - 5, yaw: 1.2, sc: 1.25, c: 0x8a8078 }], 0x8a8078, false);   // the donkey
+  spots.push(c => !c && !riding && near2(x, z, 4.6) && { ic: '🫖', text: 'לשתות תה עם המארח', first: true, at: { x: host.position.x, y: y + 1.9, z: host.position.z }, run: () => { snd('eat'); star('bedouin', 2); famCheer(); say('אהלן וסהלן, ברוכים הבאים!', 'במדבר מכבדים כל אורח בתה מתוק ובפיתה חמה מהסאג׳'); updateLegend(); } });
+}
+{
+  const q = EAST.POND, wy = Hm(q.x, q.z) + 0.42, w = new THREE.Mesh(new THREE.CircleGeometry(q.r, 28), new THREE.MeshStandardMaterial({ color: 0x1f7f8c, transparent: true, opacity: 0.82, roughness: 0.1, metalness: 0.3, emissive: 0x0a3a44, emissiveIntensity: 0.5 })); w.rotation.x = -Math.PI / 2; w.position.set(q.x, wy, q.z); scene.add(w);
+  herd4([{ x: q.x - 4.6, z: q.z - 1.5, yaw: 1.3, down: true, sc: 1.05 }, { x: q.x - 3.4, z: q.z + 3.6, yaw: 2.3, down: true, sc: 0.9 }, { x: q.x - 6.5, z: q.z + 2, yaw: 1.0, sc: 1.1 }, { x: q.x - 1, z: q.z - 5.2, yaw: 0.2, down: true, sc: 0.75 }], 0xb08a5a, true);
+  const { x, z } = P4.hide, y = Hm(x, z), g = new THREE.Group(), pl = new THREE.MeshStandardMaterial({ map: plankTex, color: 0xb89a6a, roughness: 0.95, side: THREE.DoubleSide }); g.position.set(x, y, z); scene.add(g);
+  for (const b of [[0, 0.45, 0.9], [0, 1.6, 0.6]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, b[2], 3.4), pl); m.position.set(-0.6, b[1], 0); m.castShadow = true; g.add(m); }
+  const rf = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.07, 3.6), pl); rf.position.set(0.25, 1.95, 0); rf.rotation.z = -0.12; rf.castShadow = true; g.add(rf);
+  for (const pz of [-1.7, 1.7]) g.add(cyl(V(-0.6, 0, pz), V(-0.6, 1.95, pz), 0.05, pl), cyl(V(1.1, 0, pz), V(1.1, 1.75, pz), 0.05, pl));
+  solids.push({ x: x - 0.6, z: z - 1.1, r: 0.6 }, { x: x - 0.6, z, r: 0.6 }, { x: x - 0.6, z: z + 1.1, r: 0.6 });
+  spots.push(c => !c && !riding && near2(x + 0.3, z, 2.4) && { ic: '👀', text: 'להציץ מהמסתור', first: true, at: { x: x - 0.6, y: y + 1.3, z }, run: () => { player.rotation.y = -Math.PI / 2; snd('pop'); star('hide', 2); say('יעלים באו לשתות!', 'במסתור יושבים בשקט, כדי שהחיות לא ייבהלו ויברחו'); if (!binoc) toolRun('binoc'); updateLegend(); } });
+}
+{
+  const { x, z } = P4.ruin, o = new THREE.Object3D(), cc = new THREE.Color(), blocks = [], R = 6.2;
+  for (let i = 0; i < 30; i++) { const a = i / 30 * 6.283; if (a > 0.4 && a < 1.0) continue; const hN = 1 + Math.floor(r4() * 3.4); for (let k = 0; k < hN; k++) blocks.push([x + Math.cos(a) * R + r4r(-0.1, 0.1), z + Math.sin(a) * R + r4r(-0.1, 0.1), k, -a + r4r(-0.08, 0.08)]); }
+  for (let i = 0; i < 12; i++) blocks.push([x + r4r(-10, 10), z + r4r(-10, 10), 0, r4r(0, 6), 1]);
+  const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1.25, 0.55, 0.75), lam(0xffffff, { flatShading: true }), blocks.length);
+  blocks.forEach((b, i) => { o.position.set(b[0], Hm(b[0], b[1]) + 0.25 + b[2] * 0.55, b[1]); o.rotation.set(b[4] ? r4r(-0.3, 0.3) : 0, b[3], 0); o.scale.set(1, 1, 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, cc.setHex(0xe2cfa6).multiplyScalar(r4r(0.82, 1.05))); if (!b[2]) solids.push({ x: b[0], z: b[1], r: 0.6 }); });
+  m.instanceColor.needsUpdate = true; m.castShadow = m.receiveShadow = true; scene.add(m);
+  const dig = { x: x - 1.6, z: z + 1.2 }, pile = new THREE.Mesh(rockGeos[0], rockMat); pile.position.set(dig.x, Hm(dig.x, dig.z) + 0.05, dig.z); pile.scale.set(0.5, 0.25, 0.5); scene.add(pile);
+  const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 14), M2(0xd8a83a, 0.3, { metalness: 0.9, emissive: 0x6a4a10, emissiveIntensity: 0.6 })); coin.visible = false; scene.add(coin);
+  spots.push(c => !c && !riding && !S.done.ruin && near2(dig.x, dig.z, 2) && { ic: '⛏️', text: 'לחפש בין האבנים', first: true, at: { x: dig.x, y: Hm(dig.x, dig.z) + 0.8, z: dig.z }, run: () => {
+    busy = true; snd('tok'); tween(1.4, k => { pile.position.y = Hm(dig.x, dig.z) + 0.05 + Math.abs(Math.sin(k * 9)) * 0.08; }, () => { busy = false; coin.visible = true; coin.position.set(dig.x + 0.5, Hm(dig.x + 0.5, dig.z) + 0.35, dig.z); coin.rotation.x = 1.2; star('ruin', 2); snd('ok'); famCheer(); say('מצאתם מטבע עתיק!', 'לפני אלפיים שנה שמרו מהמצודה הזאת על הדרך אל ים המלח'); updateLegend(); }); } });
+}
+W4.sug = () => {
+  const p = player.position;
+  if (C.duneK(p.x, p.z) > 0.2) return W4.board ? quietSug('בדיונות', 'טפסו לראש דיונה גבוהה, והתגלשו למטה במגלשת החול') : quietSug('בדיונות', 'מגלשות החול מחכות ליד הדגל הצהוב');
+  if (p.x > P4.shore.x - 30) return quietSug('חוף ים המלח', 'היכנסו למים וצופו על הגב. לא מכניסים את הראש למים');
+  return quietSug('המדבר הגדול', 'הדגלים מסמנים מקומות: כתום לנחל הקניוני, צהוב לדיונות, כחול לים המלח');
+};
+function eastKeep(p) {   // inside the open east: its edges, the canyon's rim and the deep water
+  const zw = C.eastZW(p.x) - 1.5; p.z = clamp(p.z, -zw, zw); p.x = Math.min(p.x, riding ? P4.shore.x - 4 : EAST.XMAX);
+  if (p.x > CAN.box[0] && p.x < CAN.box[1] && p.z > CAN.box[2] && p.z < CAN.box[3]) {
+    const q = CAN.near(p.x, p.z), w = CAN.wt(Math.min(q.s, CAN.END)) + 0.9;
+    if (q.s > 1.8 && q.s < CAN.END + 2 && Math.abs(q.u) < w) { const c = CAN.at(q.s), u = (q.u < 0 ? -1 : 1) * w; p.x = c.x + c.nx * u; p.z = c.z + c.nz * u; }
+  }
+}
+function round4Tick(dt, t) {
+  const p = player.position, sc = KIDS[cur].scale, east = p.x > 46 && C.eastEdge(p.x, p.z) < 0;
+  W4.eastK += ((east && p.x > 70 ? 1 : 0) - W4.eastK) * Math.min(1, dt * 0.8); W4fog = 1 - 0.7 * W4.eastK; W4run = 1 + 1.1 * W4.eastK;
+  if (!W4sky) W4sky = scene.children.find(o => o.geometry && o.geometry.parameters && o.geometry.parameters.radius === 900); if (W4sky) W4sky.position.x = Math.max(0, p.x - 60);
+  if (W4.board && special !== boardMode) { const yaw = player.rotation.y; BOARD.mine.position.set(p.x - Math.sin(yaw) * 0.19 * sc, p.y + 0.62 * sc, p.z - Math.cos(yaw) * 0.19 * sc); BOARD.mine.rotation.set(1.42, yaw, 0); BOARD.mine.visible = !inWater && special !== floatMode; }
+  if (W4.host) { const u = W4.host.userData; u.arms[0].rotation.x = near2(P4.tent.x, P4.tent.z, 7) ? -2.6 + Math.sin(t * 6) * 0.3 : -0.2; u.head.rotation.y = Math.sin(t * 0.5) * 0.3; }
+  if (!started || special || busy || gliding || jumpT || !east) return;
+  if (!riding && p.x > P4.shore.x - 2 && Hm(p.x, p.z) < EAST.SEA - 0.45 * sc) { floatStart(); return; }
+  if (!riding && p.x > CAN.box[0] && p.x < CAN.box[1] && p.z > CAN.box[2] && p.z < CAN.box[3]) { const q = CAN.near(p.x, p.z); if (q.s > 0.3 && q.s < 1.8 && Math.abs(q.u) < 1.7) { canEnter(); return; } }
+  const once = (id, r, x, z, a, b, n) => { if (!S.done[id] && near2(x, z, r)) { star(id, n); say(a, b); return true; } return false; };
+  if (!S.done.east && p.x > 62) { star('east', 2); snd('ok'); say('המדבר הגדול!', 'מכאן אפשר להגיע לנחל הקניוני, לדיונות ולים המלח. הדגלים הגבוהים מסמנים כל מקום'); return; }
+  if (once('canyonsee', 13, canIn.x, canIn.z, 'נחל קניוני!', 'ערוץ צר וחצוב בסלע, עם מפלים יבשים. נכנסים אליו ליד הדגל הכתום')) return;
+  if (!S.done.dunesee && C.duneK(p.x, p.z) > 0.25) { star('dunesee'); say('דיונות ענק!', 'הרוח בנתה כאן הרי חול. אפשר להתגלש עליהם במגלשת חול'); return; }
+  if (!S.done.seasee && p.x > P4.shore.x - 40) { star('seasee', 2); snd('ok'); say('ים המלח!', 'המלח הלבן מנצנץ על החוף. היכנסו למים ותראו מה קורה'); return; }
+  if (once('tentsee', 13, P4.tent.x, P4.tent.z, 'מאהל בדואי!', 'אוהל ארוג משיער עיזים, עדר קטן וחמור. המארח מזמין אתכם לתה')) return;
+  if (once('hidesee', 13, P4.hide.x, P4.hide.z, 'מקור מים במדבר!', 'חיות באות לכאן לשתות. מהמסתור אפשר לצפות בהן בלי להפריע')) return;
+  once('ruinsee', 16, P4.ruin.x, P4.ruin.z, 'חורבה עתיקה!', 'שרידי מצודה על הגבעה. אולי נשאר משהו בין האבנים');
+}
+
 function round2Tick(dt, t) {
   for (const o of spuds) { const u = o.userData; if (!o.visible) continue; if (carried.includes(o)) u.inCoals = false; else if (u.inCoals && fire.lit) { u.bake += dt; u.mesh.material.color.lerpColors(FOIL, BAKED, Math.min(1, u.bake / 25)); if (!u.done && u.bake > 25) { u.done = true; snd('ok'); say('תפוח האדמה מוכן!', 'הוציאו אותו מהגחלים ואכלו'); } } }
-  famTick(dt, t); sandTick(); round3Tick(dt, t);
+  famTick(dt, t); sandTick(); round3Tick(dt, t); round4Tick(dt, t);
   const R = ROPE; if (!special || special.name !== 'rope') { R.w += (-(9.8 / R.L) * Math.sin(R.th) - 0.9 * R.w) * dt; R.th += R.w * dt; if (Math.abs(R.th) < 0.02 && Math.abs(R.w) < 0.02) R.th = Math.sin(t * 0.7) * 0.02; }
   ropeSet();
   const H2 = HAM; if (!special || special.name !== 'ham') { H2.sw += (-3.4 * H2.sway - 1.2 * H2.sw) * dt; H2.sway += H2.sw * dt; }
@@ -2928,3 +3242,4 @@ window.__dbg.Quest = Quest;
 if (C.LITE) touchUI = initTouch({ joy, keys, runAction, dirPress, panelEl, closePanel, isPanel: () => panel });
 C.start();
 Object.assign(window.__dbg, { CLIFF, CL, CRAG, cliffStart, rapStart, cliffTop, THERMS, skyOn, skyOff, SKY, AMB });
+Object.assign(window.__dbg, { W4, CN, BOARD, P4, CANYON, canEnter, canRap, canLand, boardStart, boardEnd, floatStart, floatEnd, keepIn, round4Tick, snapCam, sp: () => special, canOut });

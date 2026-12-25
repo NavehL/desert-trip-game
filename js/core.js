@@ -138,14 +138,58 @@ function trailPoint(s) {
   const t = (L - trailCum[i]) / (trailCum[i + 1] - trailCum[i]), dx = TRAIL[i + 1][0] - TRAIL[i][0], dz = TRAIL[i + 1][1] - TRAIL[i][1], n = Math.hypot(dx, dz);
   return { x: TRAIL[i][0] + dx * t, z: TRAIL[i][1] + dz * t, dx: dx / n, dz: dz / n };
 }
+// ---------- the wide east: a plateau, a slot canyon, a dune field and the Dead Sea ----------
+const EAST = { X0: 140, XMAX: 556, SEA: -2.6, SHORE: 500, DUNE: { x: 330, z: -40, r: 120 }, HILL: { x: 430, z: 95, h: 9, s: 17 }, POND: { x: 210, z: 20, r: 4.2 } };
+const eastZW = x => 24 + 116 * smooth(60, 200, x);
+const eastEdge = (x, z) => Math.max(Math.abs(z) - eastZW(x), 38 - x);   // below zero inside the open east
+const duneK = (x, z) => 1 - smooth(0.62, 1, Math.hypot(x - EAST.DUNE.x, z - EAST.DUNE.z) / EAST.DUNE.r);
+function duneH(x, z) {
+  const a = fbm(x * 0.011 + 40, z * 0.011 + 9, 3), rid = 1 - Math.abs(2 * a - 1), dx = x - EAST.DUNE.x, dz = z - EAST.DUNE.z;
+  return Math.max(0, 11 * Math.pow(rid, 1.6) + 3.2 * (fbm(x * 0.05 + 7, z * 0.05 + 70, 2) - 0.3) + 15 * Math.exp(-(dx * dx + dz * dz) / (2 * 34 * 34)));
+}
+const CAN = (() => {   // the slot canyon: a curve on the plateau, and how deep the floor is along it
+  const cv = new THREE.CatmullRomCurve3([[188, 72], [205, 86], [222, 84], [240, 98], [258, 96], [274, 110], [290, 108], [302, 118]].map(q => new THREE.Vector3(q[0], 0, q[1])), false, 'catmullrom', 0.5);
+  const LEN = cv.getLength(), n = Math.floor(LEN / 0.5), pts = cv.getSpacedPoints(n), ds = LEN / n, END = 102, LIPS = [32, 56, 80], DROPS = [7, 10, 6.5], CAPW = 14;
+  const at = s => {
+    const f = Math.max(0, Math.min(n - 1e-6, s / ds)), i = Math.floor(f), a = pts[i], b = pts[i + 1], k = f - i, tx = (b.x - a.x) / ds, tz = (b.z - a.z) / ds, ex = s < 0 ? s : 0;
+    return { x: a.x + (b.x - a.x) * k + tx * ex, z: a.z + (b.z - a.z) * k + tz * ex, tx, tz, nx: tz, nz: -tx };
+  };
+  const near = (x, z) => {
+    let bi = 0, bd = 1e18; for (let i = 0; i <= n; i += 2) { const d = (pts[i].x - x) ** 2 + (pts[i].z - z) ** 2; if (d < bd) { bd = d; bi = i; } }
+    let best = null;
+    for (let i = Math.max(0, bi - 2); i < Math.min(n, bi + 2); i++) {
+      const a = pts[i], b = pts[i + 1], bx = b.x - a.x, bz = b.z - a.z; let t = ((x - a.x) * bx + (z - a.z) * bz) / (bx * bx + bz * bz);
+      if (i > 0) t = Math.max(0, t); t = Math.min(1, t);
+      const qx = a.x + bx * t, qz = a.z + bz * t, d = Math.hypot(x - qx, z - qz);
+      if (!best || d < best.d) best = { d, s: (i + t) * ds, u: ((x - qx) * bz - (z - qz) * bx) / ds };
+    }
+    return best;
+  };
+  const D = s => 2.4 * smooth(0, 14, s) + LIPS.reduce((a, l, i) => a + DROPS[i] * Math.max(0, Math.min(1, (s - l) / 0.25)), 0);
+  const Denv = s => s <= END + 6 ? D(Math.min(s + 5, END)) : D(END) * (1 - smooth(END + 6, END + 12, s));
+  const wf = s => (1.9 + 0.5 * Math.sin(s * 0.21)) * (1 - 0.85 * smooth(END - 6, END, s)), wt = s => wf(s) + (0.6 + 0.05 * D(s)) * smooth(0, 3, D(s));
+  return { LEN, END, LIPS, DROPS, CAPW, at, near, D, Denv, wf, wt, ds, n, topS: new Float32Array(n + 1), box: [170, 320, 50, 138] };
+})();
+function Heast(x, z, h, plain) {   // everything the east adds to the bare ground
+  const dk = duneK(x, z); if (dk > 0) h += dk * duneH(x, z);
+  { const q = EAST.HILL, dx = x - q.x, dz = z - q.z, d2 = dx * dx + dz * dz; if (d2 < 3600) h += q.h * Math.exp(-d2 / (2 * q.s * q.s)); }
+  { const q = EAST.POND, d = Math.hypot(x - q.x, z - q.z); if (d < 14) h -= 0.9 * (1 - smooth(q.r * 0.4, q.r + 5, d)); }
+  const w = smooth(EAST.SHORE - 45, EAST.SHORE + 25, x) * (1 - smooth(0, 25, eastEdge(x, z)));
+  if (w > 0) h += (EAST.SEA + 1.2 - 5.5 * smooth(EAST.SHORE - 5, EAST.SHORE + 60, x) - h) * w;
+  if (!plain && x > CAN.box[0] && x < CAN.box[1] && z > CAN.box[2] && z < CAN.box[3]) {
+    const q = CAN.near(x, z), au = Math.abs(q.u);
+    if (au < 12.5 && q.s > -6 && q.s < CAN.END + 12.5) { const de = CAN.Denv(q.s); h -= (de + 1.2 * smooth(0, 0.5, de)) * (1 - smooth(9, 12.5, au)); }
+  }
+  return h;
+}
 const MOUNDS = [[-5, 4, 0.8, 1.5], [5.5, -3.5, 0.9, 1.6], [0.5, 7, 0.7, 1.5], [-1.5, -7.2, -0.6, 1.6], [7.5, 3, 0.6, 1.4]];
 function Hbase(x, z) {
   const r = Math.hypot(x, z);
   let h = (fbm(x * 0.045 + 10, z * 0.045 + 4) - 0.5) * 5.2 * smooth(8, 34, r);
   h += (fbm(x * 0.5, z * 0.5, 3) - 0.5) * 0.12 * smooth(1.6, 5, r);
   const ridge = 1 - Math.abs(2 * fbm(x * 0.016 + 3, z * 0.016 + 8, 5) - 1);
-  let m = smooth(48, 105, r) * (2.5 + 15 * ridge * ridge + 3 * fbm(x * 0.09, z * 0.09, 4));
-  m *= 1 - 0.8 * smooth(0.72, 0.95, x / (r + 1e-6));                                 // the canyon opens to the east, toward the Dead Sea
+  let m = smooth(2, 59, Math.min(r - 46, eastEdge(x, z))) * (2.5 + 15 * ridge * ridge + 3 * fbm(x * 0.09, z * 0.09, 4));
+  m *= 1 - 0.8 * smooth(0.72, 0.95, x / (r + 1e-6)) * (1 - smooth(60, 150, x));                                 // the canyon opens to the east, toward the Dead Sea
   m += 11 * (1 - smooth(3, 50, Math.hypot(x - SUMMIT.x, z - SUMMIT.z)));              // the one peak that can be climbed
   const st = m / 3.4, f = Math.floor(st); m = (f + smooth(0.5, 0.95, st - f)) * 3.4 * 0.72 + m * 0.28;   // rock benches with cliffs between them, like the canyon walls of the Judean Desert
   h += m;
@@ -175,8 +219,9 @@ function wadiDist(x, z) {
 }
 const GEV = { x: -27, z: 14, r: 5.6, depth: 1.15, name: 'gev', pits: [{ x: -2.7, z: 0.2, r: 3.1, d: 1.7 }, { x: 1.7, z: 2.5, r: 1.9, d: 0.75 }, { x: 0.8, z: -2.9, r: 1.5, d: 0.45 }] }, OASIS = { x: 9, z: -35, r: 2.7, depth: 0.55, name: 'oasis' };
 GEV.base = H0(GEV.x, GEV.z); GEV.level = GEV.base - 0.28; OASIS.base = H0(OASIS.x, OASIS.z); OASIS.level = OASIS.base - 0.12;
-function H(x, z) {
+function H(x, z, plain) {
   let h = H0(x, z);
+  if (x > 46) h = Heast(x, z, h, plain);
   const wd = wadiDist(x, z); if (wd < 5.6) h -= 0.85 * (1 - smooth(2.0, 5.6, wd));
   for (const q of [GEV, OASIS]) {
     const d = Math.hypot(x - q.x, z - q.z);
@@ -185,7 +230,14 @@ function H(x, z) {
   return h;
 }
 const GN = 340, GS = 280, heights = new Float32Array((GN + 1) * (GN + 1));
+const KE = LITE ? 4 : 2, DXE = GS / GN * KE, NXE = Math.round(440 / DXE), PZE = Math.ceil(70 / DXE), NZE = GN / KE + 2 * PZE, ZE0 = -GS / 2 - PZE * DXE, heightsE = new Float32Array((NXE + 1) * (NZE + 1));
 function Hm(x, z) {
+  if (x > EAST.X0) {
+    if (x > CAN.box[0] && x < CAN.box[1] && z > CAN.box[2] && z < CAN.box[3]) { const q = CAN.near(x, z); if (Math.abs(q.u) < CAN.CAPW - 0.5 && q.s > -6 && q.s < CAN.END + CAN.CAPW - 0.5) return H(x, z, true) + 0.1; }
+    const fx = (x - EAST.X0) / DXE, fz = (z - ZE0) / DXE, n = NXE + 1, ix = Math.max(0, Math.min(NXE - 1, Math.floor(fx))), iz = Math.max(0, Math.min(NZE - 1, Math.floor(fz)));
+    const u = Math.min(1, fx - ix), v = Math.max(0, Math.min(1, fz - iz)), a = heightsE[ix + n * iz], b = heightsE[ix + n * (iz + 1)], c = heightsE[ix + 1 + n * (iz + 1)], d = heightsE[ix + 1 + n * iz];
+    return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
+  }
   const fx = (x + GS / 2) / GS * GN, fz = (z + GS / 2) / GS * GN, n = GN + 1;
   const ix = Math.max(0, Math.min(GN - 1, Math.floor(fx))), iz = Math.max(0, Math.min(GN - 1, Math.floor(fz)));
   const u = fx - ix, v = fz - iz;
@@ -203,10 +255,14 @@ function Hm(x, z) {
     const wk = 1 - smooth(1.5, 5.2, wadiDist(x, z)); r += 0.1 * wk; gg += 0.16 * wk; b += 0.26 * wk;
     const ok = (1 - smooth(3, 9.5, Math.hypot(x - OASIS.x, z - OASIS.z))) * 0.8; r += (0.5 - r) * ok; gg += (0.8 - gg) * ok; b += (0.4 - b) * ok;
     const gk = (1 - smooth(GEV.r - 0.7, GEV.r + 2.3, Math.hypot(x - GEV.x, z - GEV.z))) * 0.8; r += (0.66 - r) * gk; gg += (0.66 - gg) * gk; b += (0.7 - b) * gk;
-    const mk = smooth(46, 58, Math.hypot(x, z));   // rock layers on the canyon walls
+    const mk = smooth(0, 12, Math.min(Math.hypot(x, z) - 46, eastEdge(x, z)));   // rock layers on the canyon walls
     if (mk > 0) { const hh = heights[i], w = Math.sin(hh * 1.85 + fbm(x * 0.03, z * 0.03, 3) * 4), dk = Math.sin(hh * 0.9 + 1.3) > 0.8 ? 0.7 : 1, s = (0.9 + 0.13 * w) * dk; r *= 1 + (s * 1.03 - 1) * mk; gg *= 1 + (s * 0.96 - 1) * mk; b *= 1 + (s * 0.86 - 1) * mk; }
     if (x < -30 && x > -100) { const tk = (1 - smooth(0.7, 2.2, trailAt(x, z).d)) * 0.85; if (tk > 0) { r += (1.34 - r) * tk; gg += (1.32 - gg) * tk; b += (1.27 - b) * tk; } }   // the trodden path is paler
     col.set([r, gg, b], i * 3);
+  }
+  for (let iz = 0; iz <= GN; iz++) {   // the east ground is coarser: along the seam this edge follows its straight lines, so no crack shows
+    const k0 = Math.floor(iz / KE) * KE, k1 = Math.min(GN, k0 + KE), i = GN + (GN + 1) * iz, z0 = -GS / 2 + k0 * GS / GN, z1 = -GS / 2 + k1 * GS / GN;
+    heights[i] = k1 === k0 ? H(GS / 2, z0) : H(GS / 2, z0) + (H(GS / 2, z1) - H(GS / 2, z0)) * (iz - k0) / (k1 - k0); p.setY(i, heights[i]);
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals();
@@ -222,6 +278,25 @@ function Hm(x, z) {
   const ground = new THREE.Mesh(gg2, m);
   ground.receiveShadow = true;
   scene.add(ground);
+  // the east ground: one more sheet from the seam out to the Dead Sea
+  const nx = NXE + 1, nz = NZE + 1, pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), cE = new Float32Array(nx * nz * 3), idx = new Uint32Array(NXE * NZE * 6);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const k = i + nx * j, x = EAST.X0 + i * DXE, z = ZE0 + j * DXE, h = H(x, z); heightsE[k] = h; pos.set([x, h, z], k * 3); uv.set([(x + GS / 2) / GS, 1 - (z + GS / 2) / GS], k * 2);
+    let r = 1, gg = 1, b = 1;
+    const mk = smooth(0, 12, eastEdge(x, z));
+    if (mk > 0) { const w = Math.sin(h * 1.85 + fbm(x * 0.03, z * 0.03, 3) * 4), dk = Math.sin(h * 0.9 + 1.3) > 0.8 ? 0.7 : 1, s = (0.9 + 0.13 * w) * dk; r *= 1 + (s * 1.03 - 1) * mk; gg *= 1 + (s * 0.96 - 1) * mk; b *= 1 + (s * 0.86 - 1) * mk; }
+    const dn = duneK(x, z) * (1 - mk); if (dn > 0) { const rp = 0.5 + 0.5 * Math.sin((x * 0.8 + z * 0.45) * 1.7 + fbm(x * 0.06, z * 0.06, 2) * 9); r += (1.22 + 0.05 * rp - r) * dn; gg += (1.02 + 0.04 * rp - gg) * dn; b += (0.74 - b) * dn; }   // golden dune sand, with wind ripples
+    const sh = (1 - smooth(0.25, 2.2, Math.abs(h - EAST.SEA))) * smooth(EAST.SHORE - 30, EAST.SHORE, x) * (1 - mk); if (sh > 0) { r += (1.55 - r) * sh; gg += (1.55 - gg) * sh; b += (1.5 - b) * sh; }   // white salt along the water line
+    { const d = Math.hypot(x - EAST.POND.x, z - EAST.POND.z), pk = (1 - smooth(3, 10, d)) * 0.7; if (pk > 0) { r += (0.55 - r) * pk; gg += (0.8 - gg) * pk; b += (0.45 - b) * pk; } }
+    cE.set([r, gg, b], k * 3);
+  }
+  for (let j = 0, q = 0; j < NZE; j++) for (let i = 0; i < NXE; i++) { const a = i + nx * j, b = a + nx, c = b + 1, d = a + 1; idx.set([a, b, d, b, c, d], q); q += 6; }
+  const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(pos, 3)); ge.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); ge.setAttribute('color', new THREE.BufferAttribute(cE, 3)); ge.setIndex(new THREE.BufferAttribute(idx, 1)); ge.computeVertexNormals();
+  const east = new THREE.Mesh(ge, m); east.receiveShadow = true; scene.add(east); EAST.mat = m;
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 1100), LITE ? new THREE.MeshLambertMaterial({ color: 0x3fb7c2, transparent: true, opacity: 0.86 }) : new THREE.MeshStandardMaterial({ color: 0x2f9fb0, transparent: true, opacity: 0.84, roughness: 0.12, metalness: 0.3, emissive: 0x0a3a44, emissiveIntensity: 0.35 }));
+  sea.rotation.x = -Math.PI / 2; sea.position.set(EAST.SHORE + 440, EAST.SEA, 0); scene.add(sea);
+  for (let i = 0; i <= CAN.n; i++) { const q = CAN.at(i * CAN.ds); CAN.topS[i] = H(q.x, q.z, true) + 0.1; }
+  CAN.floorY = s => { const f = Math.max(0, Math.min(CAN.n - 1e-6, s / CAN.ds)), i = Math.floor(f); return CAN.topS[i] + (CAN.topS[i + 1] - CAN.topS[i]) * (f - i) - CAN.D(s); };
 }
 
 // ---------- sky ----------
@@ -674,4 +749,4 @@ function start() {
   if (LITE) scene.traverse(o => { for (const m of o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []) if (m.bumpMap) { m.bumpMap = null; m.needsUpdate = true; } });
   tick();
 }
-export { LITE, TRAIL, SUMMIT, trailAt, trailPoint, THREE, scene, camera, controls, renderer, Hm, H, V, cyl, rr, rnd, fbm, smooth, UP, canvasTex, rockGeos, rockMat, grainBump, barkTex, plankTex, fireG, coals, flames, fireLight, fireFill, env, fx, hooks, solids, swayers, POOLS, GEV, OASIS, PLATFORM, PLATS, paleRock, TREES, HYRAX, CAIRN, WADI, wadiDist, resize, start, applyTod };
+export { EAST, CAN, eastEdge, eastZW, duneK, LITE, TRAIL, SUMMIT, trailAt, trailPoint, THREE, scene, camera, controls, renderer, Hm, H, V, cyl, rr, rnd, fbm, smooth, UP, canvasTex, rockGeos, rockMat, grainBump, barkTex, plankTex, fireG, coals, flames, fireLight, fireFill, env, fx, hooks, solids, swayers, POOLS, GEV, OASIS, PLATFORM, PLATS, paleRock, TREES, HYRAX, CAIRN, WADI, wadiDist, resize, start, applyTod };
