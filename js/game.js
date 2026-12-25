@@ -1109,10 +1109,10 @@ function buildLegend() {
 }
 legendEl.addEventListener('click', e => { const c = e.target.closest('.ac'); if (c) runAction(+c.dataset.i); });
 // the tools the kid owns sit at the side of the screen, and are clicked
-const TOOLS = [['help', '💡', 'מה עושים?'], ['guide', '📖', 'המגדיר'], ['binoc', '🔭', 'משקפת'], ['sky', '🌠', 'שמיים'], ['flash', '🔦', 'פנס'], ['map', '🗺️', 'מפה'], ['journal', '📔', 'יומן'], ['lantern', '🏮', 'פנס קסם'], ['whistle', '🦉', 'משרוקית'], ['scope', '🌌', 'טלסקופ'], ['kite', '🪁', 'עפיפון'], ['harmonica', '🎵', 'מפוחית']];
+const TOOLS = [['help', '💡', 'מה עושים?'], ['guide', '📖', 'המגדיר'], ['binoc', '🔭', 'משקפת'], ['sky', '🌠', 'שמיים'], ['world', '🧭', 'מפת האזור'], ['flash', '🔦', 'פנס'], ['map', '🗺️', 'מפה'], ['journal', '📔', 'יומן'], ['lantern', '🏮', 'פנס קסם'], ['whistle', '🦉', 'משרוקית'], ['scope', '🌌', 'טלסקופ'], ['kite', '🪁', 'עפיפון'], ['harmonica', '🎵', 'מפוחית']];
 let toolsHtml = '';
 function drawTools() {
-  const h = !started ? '' : TOOLS.filter(q => q[0] === 'help' || q[0] === 'guide' || q[0] === 'sky' || S.inv[q[0]]).map(q => `<div class="tl${(q[0] === 'flash' && S.flashOn) || (q[0] === 'kite' && S.kiteOn) || (q[0] === 'binoc' && binoc) || (q[0] === 'sky' && special && special.name === 'sky') ? ' on' : ''}" data-t="${q[0]}"><span class="ic">${q[1]}</span>${q[2]}</div>`).join('');
+  const h = !started ? '' : TOOLS.filter(q => q[0] === 'help' || q[0] === 'guide' || q[0] === 'sky' || q[0] === 'world' || S.inv[q[0]]).map(q => `<div class="tl${(q[0] === 'flash' && S.flashOn) || (q[0] === 'kite' && S.kiteOn) || (q[0] === 'binoc' && binoc) || (q[0] === 'sky' && special && special.name === 'sky') ? ' on' : ''}" data-t="${q[0]}"><span class="ic">${q[1]}</span>${q[2]}</div>`).join('');
   if (h !== toolsHtml) { toolsHtml = h; toolsEl.innerHTML = h; toolsEl.style.display = h ? 'flex' : 'none'; }
 }
 toolsEl.addEventListener('click', e => { const b = e.target.closest('.tl'); if (b) toolRun(b.dataset.t); });
@@ -1123,6 +1123,7 @@ function toolRun(id) {
   if (id === 'guide') { if (panel === 'guide') closePanel(); else if (!panel && !busy && !binoc && !Hunt.isOpen()) openGuide(); }
   else if (panel) return;
   else if (id === 'help') helpNow();
+  else if (id === 'world') WMAP.toggle();
   else if (id === 'sky') { if (special && special.name === 'sky') skyOff(); else skyOn(); }
   else if (id === 'binoc') { if (binoc) binocOff(); else if (S.inv.binoc && !busy && !inTent && !special) binocOn(); }
   else if (id === 'flash') { if (S.inv.flash) { S.flashOn = !S.flashOn; flash.intensity = S.flashOn ? 120 : 0; lens.visible = S.flashOn; snd('tok'); } else hint("אין לכם פנס. הוא מחכה בבגאז' של הרכב", 3); }
@@ -1303,6 +1304,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyE') { keys.e = true; if (!special) use(); }
   else if (e.code === 'KeyR') { if (!special) shout(); }
   else if (e.code === 'KeyG') toolRun('guide');
+  else if (e.code === 'KeyN' || (e.code === 'Escape' && WMAP.open)) toolRun('world');
   else if (e.code === 'KeyC') { if (!special) toggleDraw(); }
   else if (e.code === 'KeyH') toolRun('harmonica');
   else if (e.code === 'KeyM' || (e.code === 'Escape' && Hunt.isOpen())) Hunt.toggleMap();
@@ -3215,6 +3217,72 @@ const FLOCK = (() => {
   return F;
 })();
 spots.push(c => !c && !riding && FLOCK.near && { ic: '👋', text: 'להגיד שלום לרועה', at: { x: FLOCK.x, y: Hm(FLOCK.x, FLOCK.z) + 1.9, z: FLOCK.z }, run: () => { snd('shout'); hop = 1; hint('הרועה מנופף לכם: שלום! הכבשים שלי אוהבות אורחים', 4); } });
+// ---------- the map of the whole area: always in the tool bar, with a "you are here" arrow ----------
+const WMAP = (() => {
+  const X0 = -150, X1 = 585, Z0 = -215, Z1 = 215, PX = 2, W = Math.round((X1 - X0) / PX), Hh = Math.round((Z1 - Z0) / PX), K = 3;
+  const el = document.createElement('div'); el.style.cssText = 'position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(20,14,8,.55);direction:rtl';
+  el.innerHTML = '<div style="position:relative;background:#f4ead0;border:5px solid #7a5230;border-radius:16px;padding:10px 12px 8px;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:96vw"><div style="display:flex;justify-content:space-between;align-items:center;font:800 20px sans-serif;color:#3a2a1a;margin-bottom:6px"><span>מפת האזור</span><span id="wmInfo" style="font:600 15px sans-serif"></span><span id="wmX" style="cursor:pointer;background:#7a5230;color:#fff;border-radius:10px;padding:2px 12px">✕</span></div><canvas id="wmC" style="display:block;width:min(92vw,1100px);max-height:78vh;border-radius:8px;touch-action:none"></canvas><div style="font:600 14px sans-serif;color:#5a4630;margin-top:5px;text-align:center">החץ האדום – אתם. לחצו על מקום במפה כדי לראות את הכיוון והמרחק אליו</div></div>';
+  document.body.appendChild(el);
+  const cv = el.querySelector('#wmC'), g = cv.getContext('2d'), info = el.querySelector('#wmInfo'); cv.width = W * K; cv.height = Hh * K;
+  const M = { open: false, base: null, dest: null, t: 0 }, sx = x => (x - X0) / PX * K, sz = z => (z - Z0) / PX * K;
+  const places = () => [
+    { n: 'החניון', ic: '⛺', x: 0, z: 0 }, { n: 'הפסגה', ic: '⛰️', x: C.SUMMIT.x, z: C.SUMMIT.z }, { n: 'הגב', ic: '💧', x: GEV.x, z: GEV.z }, { n: 'נווה מדבר', ic: '🌴', x: OASIS.x, z: OASIS.z },
+    { n: 'נחל קניוני', ic: '🧗', x: canIn.x, z: canIn.z, c: '#f08a24' }, { n: 'דיונות', ic: '🏂', x: EAST.DUNE.x, z: EAST.DUNE.z, c: '#c9a21a' }, { n: 'ים המלח', ic: '🌊', x: P4.shore.x + 22, z: 0, c: '#2a8ad8' },
+    { n: 'מאהל בדואי', ic: '🛖', x: P4.tent.x, z: P4.tent.z, c: '#d0483a' }, { n: 'מסתור תצפית', ic: '👀', x: P4.hide.x, z: P4.hide.z, c: '#3a9a3a' }, { n: 'חורבה עתיקה', ic: '🏛️', x: P4.ruin.x, z: P4.ruin.z, c: '#8a4ac0' },
+    { n: 'הרועה והכבשים', ic: '🐑', x: FLOCK.x, z: FLOCK.z, live: true }, { n: 'הגמל', ic: '🐪', x: Life.dbg.CAMEL.x, z: Life.dbg.CAMEL.z, live: true }];
+  function paintBase() {   // the ground, coloured by what it is: sand, dunes, mountains, water
+    const c = document.createElement('canvas'); c.width = W; c.height = Hh; const b = c.getContext('2d'), im = b.createImageData(W, Hh), d = im.data;
+    for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
+      const x = X0 + (i + 0.5) * PX, z = Z0 + (j + 0.5) * PX, h = C.H(x, z, true), e = Math.min(Math.hypot(x, z) - 46, C.eastEdge(x, z)), sh = Math.max(-0.35, Math.min(0.35, (C.H(x + 2, z + 2, true) - h) * 0.12));
+      let r = 232, gg = 208, bl = 160; const mk = smooth(0, 30, e), dk = C.duneK(x, z);
+      if (dk > 0) { r += (246 - r) * dk; gg += (200 - gg) * dk; bl += (110 - bl) * dk; }
+      r += (150 - r) * mk; gg += (112 - gg) * mk; bl += (80 - bl) * mk;
+      const lt = 1 - sh * (0.5 + mk); r *= lt; gg *= lt; bl *= lt;
+      if (x > EAST.SHORE && h < EAST.SEA && e < 6) { const dp = smooth(0, 4, EAST.SEA - h); r = 96 - 40 * dp; gg = 190 - 40 * dp; bl = 214 - 20 * dp; }
+      const k = (i + j * W) * 4; d[k] = r; d[k + 1] = gg; d[k + 2] = bl; d[k + 3] = 255;
+    }
+    b.putImageData(im, 0, 0); return c;
+  }
+  function draw() {
+    if (!M.base) M.base = paintBase();
+    const p = player.position; g.imageSmoothingEnabled = true; g.drawImage(M.base, 0, 0, W * K, Hh * K);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const q of POOLS) { g.fillStyle = '#3a9ac8'; g.beginPath(); g.arc(sx(q.x), sz(q.z), Math.max(5, q.r / PX * K), 0, 7); g.fill(); }
+    g.fillStyle = '#3a9ac8'; g.beginPath(); g.arc(sx(EAST.POND.x), sz(EAST.POND.z), 6, 0, 7); g.fill();
+    { g.strokeStyle = '#6a4a30'; g.lineWidth = 7; g.beginPath(); for (let s = 0; s <= CAN.END; s += 2) { const c = CAN.at(s); s ? g.lineTo(sx(c.x), sz(c.z)) : g.moveTo(sx(c.x), sz(c.z)); } g.stroke(); }   // the slot canyon
+    const line = (pts, col, w, dash) => { g.setLineDash(dash || []); g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(sx(q[0]), sz(q[1])) : g.moveTo(sx(q[0]), sz(q[1]))); g.stroke(); g.setLineDash([]); };
+    line(C.TRAIL.map(q => [q.x !== undefined ? q.x : q[0], q.z !== undefined ? q.z : q[1]]), '#ffffff', 6); line(C.TRAIL.map(q => [q.x !== undefined ? q.x : q[0], q.z !== undefined ? q.z : q[1]]), '#d3261c', 3, [10, 8]);
+    (W4.trails || []).forEach(tr => { line(tr.pts, '#ffffff', 6); line(tr.pts, tr.c, 3.5, [12, 8]); });
+    const pl = places(); g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const q of pl) {
+      const X = sx(q.x), Y = sz(q.z); g.fillStyle = 'rgba(255,250,235,.92)'; g.strokeStyle = q.c || '#7a5230'; g.lineWidth = 3; g.beginPath(); g.arc(X, Y, q.live ? 13 : 17, 0, 7); g.fill(); g.stroke();
+      g.font = (q.live ? 16 : 21) + 'px sans-serif'; g.fillStyle = '#000'; g.fillText(q.ic, X, Y + 1);
+      if (!q.live) { g.font = '800 17px sans-serif'; g.lineWidth = 4; g.strokeStyle = 'rgba(255,250,235,.9)'; g.strokeText(q.n, X, Y + 30); g.fillStyle = '#3a2a1a'; g.fillText(q.n, X, Y + 30); }
+    }
+    const X = sx(p.x), Y = sz(p.z), yaw = player.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    if (M.dest) {
+      const q = pl.find(a => a.n === M.dest) || pl[0], dd = Math.round(Math.hypot(q.x - p.x, q.z - p.z)); line([[p.x, p.z], [q.x, q.z]], '#d0201a', 3, [6, 9]);
+      info.textContent = dd < 6 ? 'הגעתם: ' + q.n : q.n + ' – ' + dd + ' מטר';
+    } else info.textContent = '';
+    const pulse = 1 + 0.12 * Math.sin(performance.now() / 180);
+    g.fillStyle = 'rgba(208,32,26,.25)'; g.beginPath(); g.arc(X, Y, 22 * pulse, 0, 7); g.fill();
+    g.fillStyle = '#d0201a'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(X + fx * 19, Y + fz * 19); g.lineTo(X - fx * 11 + fz * 11, Y - fz * 11 - fx * 11); g.lineTo(X - fx * 4, Y - fz * 4); g.lineTo(X - fx * 11 - fz * 11, Y - fz * 11 + fx * 11); g.closePath(); g.fill(); g.stroke();
+    // north arrow
+    g.fillStyle = '#3a2a1a'; g.font = '800 20px sans-serif'; g.fillText('צ', 34, 26); g.beginPath(); g.moveTo(34, 40); g.lineTo(26, 62); g.lineTo(42, 62); g.closePath(); g.fill();
+  }
+  M.toggle = () => { M.open = !M.open; el.style.display = M.open ? 'flex' : 'none'; if (M.open) { snd('pop'); draw(); star('worldmap'); } };
+  M.tick = dt => { if (M.open && (M.t += dt) > 0.08) { M.t = 0; draw(); } };
+  el.querySelector('#wmX').addEventListener('click', e => { e.stopPropagation(); M.toggle(); });
+  el.addEventListener('pointerdown', e => { e.stopPropagation(); if (e.target === el) M.toggle(); });
+  el.addEventListener('pointerup', e => e.stopPropagation()); el.addEventListener('click', e => e.stopPropagation());
+  cv.addEventListener('pointerdown', e => {
+    const r = cv.getBoundingClientRect(), mx = (e.clientX - r.left) / r.width * cv.width, my = (e.clientY - r.top) / r.height * cv.height; let best = null, bd = 60;
+    for (const q of places()) { const dd = Math.hypot(sx(q.x) - mx, sz(q.z) - my); if (dd < bd) { bd = dd; best = q; } }
+    M.dest = best ? best.n : null; draw();
+  });
+  M.draw = draw;
+  return M;
+})();
 W4.sug = () => {
   const p = player.position;
   if (C.duneK(p.x, p.z) > 0.2) return W4.board ? quietSug('בדיונות', 'טפסו לראש דיונה גבוהה, והתגלשו למטה במגלשת החול') : quietSug('בדיונות', 'מגלשות החול מחכות ליד הדגל הצהוב');
@@ -3234,7 +3302,7 @@ function round4Tick(dt, t) {
   W4.eastK += ((east && p.x > 70 ? 1 : 0) - W4.eastK) * Math.min(1, dt * 0.8); W4fog = 1 - 0.7 * W4.eastK; W4run = 1 + 1.1 * W4.eastK;
   if (!W4sky) W4sky = scene.children.find(o => o.geometry && o.geometry.parameters && o.geometry.parameters.radius === 900); if (W4sky) W4sky.position.x = Math.max(0, p.x - 60);
   if (W4.board && special !== boardMode) { const yaw = player.rotation.y; BOARD.mine.position.set(p.x - Math.sin(yaw) * 0.19 * sc, p.y + 0.62 * sc, p.z - Math.cos(yaw) * 0.19 * sc); BOARD.mine.rotation.set(1.42, yaw, 0); BOARD.mine.visible = !inWater && special !== floatMode; }
-  FLOCK.tick(dt, t);
+  FLOCK.tick(dt, t); WMAP.tick(dt);
   if (W4.host) { const u = W4.host.userData; u.arms[0].rotation.x = near2(P4.tent.x, P4.tent.z, 7) ? -2.6 + Math.sin(t * 6) * 0.3 : -0.2; u.head.rotation.y = Math.sin(t * 0.5) * 0.3; }
   if (!started || special || busy || gliding || jumpT || !east) return;
   if (!riding && p.x > P4.shore.x - 2 && Hm(p.x, p.z) < EAST.SEA - 0.45 * sc) { floatStart(); return; }
@@ -3337,4 +3405,4 @@ window.__dbg.Quest = Quest;
 if (C.LITE) touchUI = initTouch({ joy, keys, runAction, dirPress, panelEl, closePanel, isPanel: () => panel });
 C.start();
 Object.assign(window.__dbg, { CLIFF, CL, CRAG, cliffStart, rapStart, cliffTop, THERMS, skyOn, skyOff, SKY, AMB });
-Object.assign(window.__dbg, { W4, CN, BOARD, P4, CANYON, canEnter, canRap, canLand, boardStart, boardEnd, floatStart, floatEnd, keepIn, round4Tick, snapCam, sp: () => special, canOut, FLOCK });
+Object.assign(window.__dbg, { W4, CN, BOARD, P4, CANYON, canEnter, canRap, canLand, boardStart, boardEnd, floatStart, floatEnd, keepIn, round4Tick, snapCam, sp: () => special, canOut, FLOCK, WMAP, toolRun });
