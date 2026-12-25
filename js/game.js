@@ -1109,10 +1109,10 @@ function buildLegend() {
 }
 legendEl.addEventListener('click', e => { const c = e.target.closest('.ac'); if (c) runAction(+c.dataset.i); });
 // the tools the kid owns sit at the side of the screen, and are clicked
-const TOOLS = [['help', '💡', 'מה עושים?'], ['guide', '📖', 'המגדיר'], ['binoc', '🔭', 'משקפת'], ['sky', '🌠', 'שמיים'], ['world', '🧭', 'מפת האזור'], ['flash', '🔦', 'פנס'], ['map', '🗺️', 'מפה'], ['journal', '📔', 'יומן'], ['lantern', '🏮', 'פנס קסם'], ['whistle', '🦉', 'משרוקית'], ['scope', '🌌', 'טלסקופ'], ['kite', '🪁', 'עפיפון'], ['harmonica', '🎵', 'מפוחית']];
+const TOOLS = [['help', '💡', 'מה עושים?'], ['guide', '📖', 'המגדיר'], ['binoc', '🔭', 'משקפת'], ['sky', '🌠', 'שמיים'], ['world', '🧭', 'מפת האזור'], ['souv', '🎒', 'מזכרות'], ['flash', '🔦', 'פנס'], ['map', '🗺️', 'מפה'], ['journal', '📔', 'יומן'], ['lantern', '🏮', 'פנס קסם'], ['whistle', '🦉', 'משרוקית'], ['scope', '🌌', 'טלסקופ'], ['kite', '🪁', 'עפיפון'], ['harmonica', '🎵', 'מפוחית']];
 let toolsHtml = '';
 function drawTools() {
-  const h = !started ? '' : TOOLS.filter(q => q[0] === 'help' || q[0] === 'guide' || q[0] === 'sky' || q[0] === 'world' || S.inv[q[0]]).map(q => `<div class="tl${(q[0] === 'flash' && S.flashOn) || (q[0] === 'kite' && S.kiteOn) || (q[0] === 'binoc' && binoc) || (q[0] === 'sky' && special && special.name === 'sky') ? ' on' : ''}" data-t="${q[0]}"><span class="ic">${q[1]}</span>${q[2]}</div>`).join('');
+  const h = !started ? '' : TOOLS.filter(q => q[0] === 'help' || q[0] === 'guide' || q[0] === 'sky' || q[0] === 'world' || q[0] === 'souv' || S.inv[q[0]]).map(q => `<div class="tl${(q[0] === 'flash' && S.flashOn) || (q[0] === 'kite' && S.kiteOn) || (q[0] === 'binoc' && binoc) || (q[0] === 'sky' && special && special.name === 'sky') ? ' on' : ''}" data-t="${q[0]}"><span class="ic">${q[1]}</span>${q[2]}</div>`).join('');
   if (h !== toolsHtml) { toolsHtml = h; toolsEl.innerHTML = h; toolsEl.style.display = h ? 'flex' : 'none'; }
 }
 toolsEl.addEventListener('click', e => { const b = e.target.closest('.tl'); if (b) toolRun(b.dataset.t); });
@@ -1124,6 +1124,7 @@ function toolRun(id) {
   else if (panel) return;
   else if (id === 'help') helpNow();
   else if (id === 'world') WMAP.toggle();
+  else if (id === 'souv') SOUV.toggle();
   else if (id === 'sky') { if (special && special.name === 'sky') skyOff(); else skyOn(); }
   else if (id === 'binoc') { if (binoc) binocOff(); else if (S.inv.binoc && !busy && !inTent && !special) binocOn(); }
   else if (id === 'flash') { if (S.inv.flash) { S.flashOn = !S.flashOn; flash.intensity = S.flashOn ? 120 : 0; lens.visible = S.flashOn; snd('tok'); } else hint("אין לכם פנס. הוא מחכה בבגאז' של הרכב", 3); }
@@ -1305,6 +1306,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyR') { if (!special) shout(); }
   else if (e.code === 'KeyG') toolRun('guide');
   else if (e.code === 'KeyN' || (e.code === 'Escape' && WMAP.open)) toolRun('world');
+  else if (e.code === 'Escape' && SOUV.open) toolRun('souv');
   else if (e.code === 'KeyC') { if (!special) toggleDraw(); }
   else if (e.code === 'KeyH') toolRun('harmonica');
   else if (e.code === 'KeyM' || (e.code === 'Escape' && Hunt.isOpen())) Hunt.toggleMap();
@@ -3446,7 +3448,60 @@ spots.push(c => !c && !riding && FLOCK.near && { ic: '🐑', text: 'ללטף א�
   const fl = document.createElement('div'); fl.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:55'; document.body.appendChild(fl); W5.flashEl = fl;
   spots.push(c => !c && !riding && near2(P4.hide.x + 0.3, P4.hide.z, 2.4) && { ic: '📷', text: 'לצלם את היעלים', at: { x: P4.hide.x + 0.4, y: Hm(P4.hide.x, P4.hide.z) + 1.9, z: P4.hide.z + 0.6 }, run: () => { player.rotation.y = -Math.PI / 2; snd('tok'); W5.flash = 0.9; fl.style.opacity = 0.9; W5.photos = (W5.photos || 0) + 1; if (!S.done.photo) { star('photo'); say('תמונה מעולה!', 'צילמתם את היעלים שותים, בלי להפריע להם. ככה מתנהגים חוקרי טבע'); } else hint('עוד תמונה. צילמתם כבר ' + W5.photos + ' תמונות', 3); } });
 }
+// ---------- keepsakes: every place gives something to take home, and the bag keeps them all (saved on this device, for each kid) ----------
+const SOUV = (() => {
+  const LIST = [
+    ['canyon', '🪨', 'חלוק נחל חלק', 'הנחל הקניוני', 'יורדים את כל המפלים'], ['dune', '⏳', 'בקבוקון חול זהוב', 'הדיונות', 'מתגלשים בדיונה'], ['dunelong', '🏅', 'מדליית גלישה', 'הדיונות', 'גלישה ארוכה מאוד'],
+    ['salt', '🧂', 'גביש מלח', 'ים המלח', 'אוספים על החוף'], ['paper', '📰', 'עיתון מים המלח', 'ים המלח', 'קוראים עיתון כשצפים'], ['mud', '🏺', 'צנצנת בוץ', 'בריכת הבוץ', 'מתמרחים בבוץ'],
+    ['bedouin', '🫖', 'כוס תה קטנה', 'המאהל הבדואי', 'שותים תה עם המארח'], ['pita', '📿', 'צמיד חרוזים', 'המאהל הבדואי', 'אופים פיתה'], ['photo', '📷', 'תמונת יעלים', 'מסתור התצפית', 'מצלמים מהמסתור'],
+    ['ruin', '🪙', 'מטבע עתיק', 'החורבה', 'מחפשים בין האבנים'], ['petsheep', '🔔', 'פעמון כבשים', 'הרועה', 'מלטפים את הכבשים'], ['sands', '🧪', 'בקבוק חול צבעוני', 'מכתש החולות', 'ממלאים שלושה צבעים'],
+    ['bell', '🛎️', 'גלויה מהפסגה', 'הר התצפית', 'מצלצלים בפעמון הפסגה'], ['omega', '🎖️', 'תעודת אומץ', 'האומגה', 'גולשים באומגה'], ['spring', '🌡️', 'אבן חמימה', 'המעיין החם', 'טובלים רגליים'],
+    ['well', '🪣', 'דלי קטן', 'הבאר', 'שואבים מים לשוקת'], ['pebble', '🌊', 'אבן שהשיטפון הביא', 'נחל השיטפונות', 'אוספים בנחל אחרי השיטפון'], ['f_ammonite', '🐚', 'אמוניט', 'אתר המאובנים', 'חופרים בריבוע'],
+    ['f_shell', '🦪', 'צדפה מאובנת', 'אתר המאובנים', 'חופרים בריבוע'], ['f_tooth', '🦷', 'שן כריש', 'אתר המאובנים', 'חופרים בריבוע'], ['basket', '🧺', 'סלסלת תמרים', 'מטע התמרים', 'אוספים חמישה תמרים'],
+    ['archpic', '🖼️', 'תמונה מתחת לקשת', 'קשת הסלע', 'מצטלמים מתחת לקשת'], ['atvfar', '🪪', 'רישיון טרקטורון', 'הטרקטורון', 'נסיעה ארוכה'], ['flyfar', '🪽', 'כנפי טייס', 'הבאגי המעופף', 'טיסה ארוכה']];
+  const KEY = 'desert-souvenirs-v1'; let DB = { 0: {}, 1: {} }; try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d[0] && d[1]) DB = d; } catch (e) { /* no storage: the bag lasts for this visit */ }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { /* no storage */ } };
+  const el = document.createElement('div'); el.style.cssText = 'position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(20,14,8,.55);direction:rtl';
+  el.innerHTML = '<div style="background:#f4ead0;border:5px solid #7a5230;border-radius:16px;padding:12px 14px;box-shadow:0 10px 40px rgba(0,0,0,.5);width:min(94vw,860px);max-height:90vh;overflow:auto"><div style="display:flex;justify-content:space-between;align-items:center;font:800 22px sans-serif;color:#3a2a1a;margin-bottom:8px"><span>תיק המזכרות</span><span id="svN" style="font:700 17px sans-serif"></span><span id="svX" style="cursor:pointer;background:#7a5230;color:#fff;border-radius:10px;padding:2px 12px">✕</span></div><div id="svG" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px"></div></div>';
+  document.body.appendChild(el); const grid = el.querySelector('#svG'), cnt = el.querySelector('#svN');
+  const M = { open: false, LIST, has: k => !!DB[cur][k], count: () => LIST.filter(q => DB[cur][q[0]]).length };
+  function draw() {
+    cnt.textContent = M.count() + ' מתוך ' + LIST.length;
+    grid.innerHTML = LIST.map(q => { const h = DB[cur][q[0]]; return '<div style="background:' + (h ? '#fff8e4' : '#e4d8bc') + ';border:2px solid ' + (h ? '#c89a3a' : '#c8b898') + ';border-radius:12px;padding:8px 6px;text-align:center;min-height:118px"><div style="font-size:40px;line-height:48px;' + (h ? '' : 'filter:grayscale(1);opacity:.28') + '">' + q[1] + '</div><div style="font:800 15px sans-serif;color:#3a2a1a">' + (h ? q[2] : '???') + '</div><div style="font:600 12.5px sans-serif;color:#7a6548;margin-top:2px">' + q[3] + (h ? '' : '<br>' + q[4]) + '</div></div>'; }).join('');
+  }
+  M.give = k => { if (DB[cur][k]) return false; const q = LIST.find(a => a[0] === k); if (!q) return false; DB[cur][k] = 1; save(); snd('ok'); M.newT = 5; M.newTxt = 'מזכרת חדשה לתיק: ' + q[1] + ' ' + q[2]; if (M.count() === LIST.length) M.all = true; return true; };
+  M.toggle = () => { M.open = !M.open; el.style.display = M.open ? 'flex' : 'none'; if (M.open) { snd('pop'); draw(); } };
+  el.querySelector('#svX').addEventListener('click', e => { e.stopPropagation(); M.toggle(); });
+  el.addEventListener('pointerdown', e => { e.stopPropagation(); if (e.target === el) M.toggle(); }); el.addEventListener('pointerup', e => e.stopPropagation()); el.addEventListener('click', e => e.stopPropagation());
+  const AUTO = ['canyon', 'dune', 'dunelong', 'salt', 'mud', 'bedouin', 'pita', 'photo', 'ruin', 'petsheep', 'sands', 'omega', 'spring', 'well', 'atvfar', 'flyfar']; let tk = 0;
+  M.tick = dt => {
+    if (M.newT > 0 && !special && (M.newT -= dt) < 3.6 && M.newTxt) { hint(M.newTxt, 4.5); M.newTxt = null; if (M.all) { M.all = false; famCheer(); say('כל המזכרות אצלכם!', 'אספתם מזכרת מכל מקום במדבר. איזה טיול!'); } }   // shown a moment later, so it does not hide the place's own message
+    if ((tk -= dt) > 0) return; tk = 0.5;
+    for (const k of AUTO) if (S.done[k] && !DB[cur][k]) { M.give(k); return; }
+    for (const k of ['ammonite', 'shell', 'tooth']) if (W5.fossils[k] === true && !DB[cur]['f_' + k]) { M.give('f_' + k); return; }
+  };
+  return M;
+})();
+// ---------- more to do at every place ----------
+{ // reading a newspaper while floating in the Dead Sea
+  const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.42), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: C.canvasTex(256, (c, s) => { c.fillStyle = '#f2efe6'; c.fillRect(0, 0, s, s); c.fillStyle = '#222'; c.font = '800 44px sans-serif'; c.textAlign = 'center'; c.fillText('חדשות המדבר', s / 2, 52); c.fillStyle = '#777'; for (let i = 0; i < 9; i++) c.fillRect(16 + (i % 2) * 118, 78 + Math.floor(i / 2) * 36, 104, 8 + (i % 3) * 5); }) })); paper.visible = false; scene.add(paper); W5.paper = paper;
+  const fa = floatMode.actions; floatMode.actions = () => [...(fa ? fa.call(floatMode) : []), { ic: '📰', text: paper.visible ? 'לקפל את העיתון' : 'לקרוא עיתון על המים', run: () => { paper.visible = !paper.visible; snd('pop'); if (paper.visible) { SOUV.give('paper'); hint('בים המלח צפים כל כך טוב, שאפשר לקרוא עיתון!', 4); } } }];
+}
+{ // the bell on the lookout hill
+  const x = P5.look.x - 0.4, z = P5.look.z + 2.2, y = Hm(x, z), wood = M2(0x6a4a30); scene.add(cyl(V(x - 0.6, y - 0.2, z), V(x - 0.6, y + 2.2, z), 0.06, wood), cyl(V(x + 0.6, y - 0.2, z), V(x + 0.6, y + 2.2, z), 0.06, wood), cyl(V(x - 0.7, y + 2.15, z), V(x + 0.7, y + 2.15, z), 0.05, wood));
+  const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 0.42, 12), M2(0xd0a030, 0.35)); bell.position.set(x, y + 1.8, z); scene.add(bell); W5.bell = bell; solids.push({ x, z, r: 0.8 });
+  spots.push(c => !c && !riding && near2(x, z, 2.4) && { ic: '🛎️', text: 'לצלצל בפעמון הפסגה', at: { x, y: y + 2.5, z }, run: () => { W5.bellT = 2; snd('ok'); setTimeout(() => snd('ok'), 380); hop = 1; if (SOUV.give('bell')) say('הגעתם לפסגה!', 'מי שמגיע לראש ההר מצלצל בפעמון. הצלצול נשמע בכל המדבר'); else hint('דינג דונג! כל המדבר שומע', 3); } });
+}
+spots.push(c => !c && !riding && W5.springAt && near2(W5.springAt.x, W5.springAt.z, 4.6) && { ic: '💦', text: 'להתיז מים חמים', at: { x: W5.springAt.x, y: W5.springAt.y + 1, z: W5.springAt.z + 1 }, run: () => { snd('splash'); hop = 1; for (let i = 0; i < 5; i++) puff(W5.springAt.x + (Math.random() - 0.5) * 3, W5.springAt.y + 0.4, W5.springAt.z + (Math.random() - 0.5) * 3, 2); hint('שפריץ! המים חמים כמו באמבטיה', 3); } });
+spots.push(c => !c && !riding && W5.well && near2(P5.well.x + 4.2, P5.well.z + 1, 2.6) && { ic: '🥤', text: 'לשתות מים קרים מהבאר', at: { x: P5.well.x + 4.2, y: Hm(P5.well.x + 4.2, P5.well.z + 1) + 1.3, z: P5.well.z + 1 }, run: () => { snd('eat'); hint('מים קרים וטעימים מעומק האדמה. במדבר שותים הרבה!', 3.5); } });
+spots.push(c => !c && !riding && !special && !SOUV.has('pebble') && W5.flood.s === 0 && W5.flood.cool > 0 && wadiD(player.position.x, player.position.z) < 12 && { ic: '🌊', text: 'לאסוף אבן שהשיטפון הביא', first: true, at: { x: player.position.x, y: player.position.y + 0.5, z: player.position.z }, run: () => { snd('pop'); SOUV.give('pebble'); say('אבן חלקה מהשיטפון!', 'המים גלגלו אותה מההרים עד לכאן, ולכן היא עגולה וחלקה'); } });
+spots.push(c => { if (c || riding || special) return null; const p = player.position, near = W5.dates.filter(q => q.m.position.y <= q.gy + 0.02 && Math.hypot(q.m.position.x - p.x, q.m.position.z - p.z) < 2.6); return near.length ? { ic: '🧺', text: 'לאסוף תמרים', at: { x: near[0].m.position.x, y: near[0].gy + 0.6, z: near[0].m.position.z }, run: () => { near.forEach(q => { q.life = 0; }); W5.dateN = (W5.dateN || 0) + near.length; snd('eat'); if (W5.dateN >= 5 && SOUV.give('basket')) say('סלסלה מלאה תמרים!', 'אספתם ' + W5.dateN + ' תמרים. אחד לטעום, והשאר למשפחה'); else hint('אספתם ' + W5.dateN + ' תמרים. ' + (W5.dateN < 5 ? 'עוד ' + (5 - W5.dateN) + ' וממלאים סלסלה' : 'מתוק!'), 3.5); } } : null; });
+spots.push(c => !c && !riding && near2(P5.arch.x, P5.arch.z, 6) && { ic: '📸', text: 'להצטלם מתחת לקשת', at: { x: P5.arch.x + 1.5, y: Hm(P5.arch.x, P5.arch.z) + 1.4, z: P5.arch.z }, run: () => { snd('tok'); W5.flash = 0.9; W5.flashEl.style.opacity = 0.9; hop = 1; if (SOUV.give('archpic')) famCheer(); else hint('עוד תמונה מתחת לקשת הענקית', 3); } });
 function moreTick(dt, t) {
+  SOUV.tick(dt);
+  if (W5.bellT > 0) { W5.bellT -= dt; W5.bell.rotation.z = Math.sin(W5.bellT * 14) * 0.45 * Math.min(1, W5.bellT); }
+  if (W5.paper.visible) { if (special !== floatMode) W5.paper.visible = false; else { const p = player.position, yaw = player.rotation.y; W5.paper.position.set(p.x, p.y + 0.62, p.z); W5.paper.rotation.set(-0.5, yaw, 0, 'YXZ'); } }
+  if (special === boardMode) W5.wasBoard = true; else if (W5.wasBoard) { W5.wasBoard = false; const dd = Math.round(BOARD.dist); if (dd > (W5.bestDune || 0)) { W5.bestDune = dd; SOUV.newT = 4.6; SOUV.newTxt = SOUV.newTxt || ('שיא גלישה חדש: ' + dd + ' מטר, במהירות ' + Math.round(BOARD.top * 3.6) + ' קמ"ש'); } }
   if (W5.flash > 0) { W5.flash = Math.max(0, W5.flash - dt * 2.2); W5.flashEl.style.opacity = W5.flash; }
   for (const q of W5.palms) if (q.t > 0) { q.t -= dt; q.g.rotation.z = Math.sin(q.t * 22) * 0.05 * q.t; }
   for (let i = W5.dates.length - 1; i >= 0; i--) { const q = W5.dates[i]; q.vy -= 9 * dt; q.m.position.y = Math.max(q.gy, q.m.position.y + q.vy * dt); if ((q.life -= dt) <= 0) { scene.remove(q.m); W5.dates.splice(i, 1); } }
@@ -3699,4 +3754,4 @@ window.__dbg.Quest = Quest;
 if (C.LITE) touchUI = initTouch({ joy, keys, runAction, dirPress, panelEl, closePanel, isPanel: () => panel });
 C.start();
 Object.assign(window.__dbg, { CLIFF, CL, CRAG, cliffStart, rapStart, cliffTop, THERMS, skyOn, skyOff, SKY, AMB });
-Object.assign(window.__dbg, { W4, CN, BOARD, P4, CANYON, canEnter, canRap, canLand, boardStart, boardEnd, floatStart, floatEnd, keepIn, round4Tick, snapCam, sp: () => special, canOut, FLOCK, WMAP, toolRun, W5, ATV, atvStart, atvEnd, eastKeep, FLY, flyStart, flyEnd, OMEGA, omegaStart, P5 });
+Object.assign(window.__dbg, { W4, CN, BOARD, P4, CANYON, canEnter, canRap, canLand, boardStart, boardEnd, floatStart, floatEnd, keepIn, round4Tick, snapCam, sp: () => special, canOut, FLOCK, WMAP, toolRun, W5, ATV, atvStart, atvEnd, eastKeep, FLY, flyStart, flyEnd, OMEGA, omegaStart, P5, SOUV, floatMode });
