@@ -3310,19 +3310,19 @@ const atvMode = { name: 'atv', sight: () => null, sug: quietSug('נוסעים ב
   tick(dt, t, p, kid) {
     const A = ATV, kx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + (panel ? 0 : joy.x), kz = (keys.u ? 1 : 0) - (keys.d ? 1 : 0) + (panel ? 0 : joy.z);
     const fx0 = Math.sin(A.yaw), fz0 = Math.cos(A.yaw), up = (Hm(p.x + fx0 * 1.2, p.z + fz0 * 1.2) - Hm(p.x - fx0 * 1.2, p.z - fz0 * 1.2)) / 2.4;
-    A.v = clamp(A.v + (kz > 0 ? 11 : kz < 0 ? (A.v > 0.5 ? -20 : -6) : -Math.sign(A.v) * Math.min(Math.abs(A.v) / dt, 4)) * dt - up * 16 * dt - 0.012 * A.v * Math.abs(A.v) * dt, -5, 24);
+    A.v = clamp(A.v + (kz > 0 ? 4.5 : kz < 0 ? (A.v > 0.5 ? -14 : -4) : -Math.sign(A.v) * Math.min(Math.abs(A.v) / dt, 3.5)) * dt - up * 10 * dt - 0.012 * A.v * Math.abs(A.v) * dt, -3, 11);   // about 40 km/h at most
     A.yaw -= kx * 1.7 * dt * clamp(A.v / 4, -1, 1); const fx = Math.sin(A.yaw), fz = Math.cos(A.yaw), ox = p.x, oz = p.z;
     p.x += fx * A.v * dt; p.z += fz * A.v * dt; keepIn(p); floodTick0(p);
-    for (const o of solids) { const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), R = o.r + 0.75; if (d < R && d > 0.01) { p.x = o.x + dx / d * R; p.z = o.z + dz / d * R; if (A.v > 8) { snd('tok'); A.v *= 0.6; } } }   // it slides around rocks and trees
+    for (const o of solids) { const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), R = o.r + 0.75; if (d < R && d > 0.01) { p.x = o.x + dx / d * R; p.z = o.z + dz / d * R; if (A.v > 6) { snd('tok'); A.v *= 0.6; } } }   // it slides around rocks and trees
     if (Hm(p.x, p.z) < EAST.SEA + 0.25) { p.x = ox; p.z = oz; A.v *= -0.2; }
     A.dist += Math.hypot(p.x - ox, p.z - oz); A.x = p.x; A.z = p.z; const y = Hm(p.x, p.z); p.y = baseY = y + 0.42;
     player.rotation.y = A.yaw; kid.rotation.x = 0; A.g.position.set(p.x, y, p.z); A.g.rotation.set(-Math.atan(up), A.yaw, 0, 'YXZ'); A.g.userData.wheels.forEach(w => { w.rotation.x += A.v * dt / 0.34; });
     if (Math.abs(A.v) > 4 && (A.pt -= dt) <= 0) { A.pt = 0.16; puff(p.x - fx * 1.0, y + 0.15, p.z - fz * 1.0, 1); }
-    if (Math.abs(A.v) > 1 && (A.st -= dt) <= 0) { A.st = 0.62 - Math.abs(A.v) * 0.016; snd('grunt'); }
+    if (Math.abs(A.v) > 1 && (A.st -= dt) <= 0) { A.st = 0.62 - Math.abs(A.v) * 0.03; snd('grunt'); }
   },
   pose(u, t) { u.legs[0].rotation.x = u.legs[1].rotation.x = -1.25; u.arms[0].rotation.x = u.arms[1].rotation.x = -1.15; },
   cam(dt, p) { const fx = Math.sin(ATV.yaw), fz = Math.cos(ATV.yaw), k = Math.min(1, dt * 3.2), d = 8 + Math.abs(ATV.v) * 0.12; _r3a.set(p.x - fx * d, Math.max(p.y + 3.9, Hm(p.x - fx * d, p.z - fz * d) + 1.6), p.z - fz * d); camera.position.lerp(_r3a, k); _r3a.set(p.x + fx * 2, p.y + 0.9, p.z + fz * 2); controls.target.lerp(_r3a, Math.min(1, dt * 7)); },
-  actions: () => [{ ic: '🛑', text: 'לרדת מהטרקטורון', run: () => { if (Math.abs(ATV.v) < 6) atvEnd(); else { ATV.v *= 0.3; hint('קודם בולמים, ואז יורדים', 2.5); } } }] };
+  actions: () => [{ ic: '🛑', text: 'לרדת מהטרקטורון', run: () => { if (Math.abs(ATV.v) < 4) atvEnd(); else { ATV.v *= 0.3; hint('קודם בולמים, ואז יורדים', 2.5); } } }] };
 function floodTick0(p) { const F = W5.flood; if (F.s === 2 && p.x < F.front && wadiD(p.x, p.z) < 16) { p.z += (p.z < C.wadiZ(p.x) ? -1 : 1) * 0.25; ATV.v *= 0.9; } }
 spots.push(c => !c && !riding && !special && near2(ATV.x, ATV.z, 2.8) && { ic: '🏍️', text: 'לנסוע בטרקטורון', first: true, at: { x: ATV.x, y: Hm(ATV.x, ATV.z) + 1.7, z: ATV.z }, run: atvStart });
 // the flying buggy: a little car under a paraglider wing, for hopping quickly from one part of the desert to another
