@@ -139,9 +139,11 @@ function trailPoint(s) {
   return { x: TRAIL[i][0] + dx * t, z: TRAIL[i][1] + dz * t, dx: dx / n, dz: dz / n };
 }
 // ---------- the wide east: a plateau, a slot canyon, a dune field and the Dead Sea ----------
-const EAST = { X0: 140, XMAX: 556, SEA: -2.6, SHORE: 500, DUNE: { x: 330, z: -40, r: 120 }, HILL: { x: 430, z: 95, h: 9, s: 17 }, POND: { x: 210, z: 20, r: 4.2 } };
+const EAST = { X0: 140, XMAX: 556, SEA: -2.6, SHORE: 500, DUNE: { x: 330, z: -40, r: 120 }, HILL: { x: 430, z: 95, h: 9, s: 17 }, POND: { x: 210, z: 20, r: 4.2 }, ZN: 800, XW: -400, CRATER: { x: -130, z: -540, r: 100 }, LOOK: { x: 330, z: -620, h: 24, s: 45 }, MUD: { x: 499, z: 330, r: 8 }, WELL: { x: 330, z: 395 } };
 const eastZW = x => 24 + 116 * smooth(60, 200, x);
-const eastEdge = (x, z) => Math.max(Math.abs(z) - eastZW(x), 38 - x);   // below zero inside the open east
+// below zero inside the open land: the corridor and plateau east of the camp, the big block along the Dead Sea, and the wide bands north and south of the camp's mountains
+const eastEdge = (x, z) => { const az = Math.abs(z); return Math.min(Math.max(az - eastZW(x), 38 - x), Math.max(175 - x, az - EAST.ZN), Math.max(255 - az, az - EAST.ZN, EAST.XW - x)); };
+const wadiZ = x => 520 + 60 * Math.sin(x * 0.011) + 25 * Math.sin(x * 0.027 + 1);   // the wide wadi of the south runs east, down to the sea
 const duneK = (x, z) => 1 - smooth(0.62, 1, Math.hypot(x - EAST.DUNE.x, z - EAST.DUNE.z) / EAST.DUNE.r);
 function duneH(x, z) {
   const a = fbm(x * 0.014 + 40, z * 0.014 + 9, 3), rid = 1 - Math.abs(2 * a - 1), dx = x - EAST.DUNE.x, dz = z - EAST.DUNE.z;
@@ -174,6 +176,11 @@ function Heast(x, z, h, plain) {   // everything the east adds to the bare groun
   const dk = duneK(x, z); if (dk > 0) h += dk * duneH(x, z);
   { const q = EAST.HILL, dx = x - q.x, dz = z - q.z, d2 = dx * dx + dz * dz; if (d2 < 3600) h += q.h * Math.exp(-d2 / (2 * q.s * q.s)); }
   { const q = EAST.POND, d = Math.hypot(x - q.x, z - q.z); if (d < 14) h -= 0.9 * (1 - smooth(q.r * 0.4, q.r + 5, d)); }
+  if (z < -230) {   // the north: rolling desert hills, a crater and a lookout hill
+    const nk = smooth(280, 400, -z) * (1 - smooth(430, 480, x)); if (nk > 0) h += 9 * Math.pow(1 - Math.abs(2 * fbm(x * 0.007 + 11, z * 0.007 + 5, 3) - 1), 2) * nk;
+    { const q = EAST.CRATER, d = Math.hypot(x - q.x, z - q.z); if (d < q.r * 1.5) { const ck = 1 - smooth(0.6, 1, d / q.r); h = h * (1 - 0.9 * ck) - 2.1 * ck + 7 * Math.exp(-(((d - q.r) / 16) ** 2)); } }
+    { const q = EAST.LOOK, dx = x - q.x, dz = z - q.z, d2 = dx * dx + dz * dz; if (d2 < 30000) h += q.h * Math.exp(-d2 / (2 * q.s * q.s)); }
+  } else if (z > 380 && z < 700 && x > EAST.XW - 30) { const d = Math.abs(z - wadiZ(x)); if (d < 26) h += (-1.6 - h) * (1 - smooth(13, 25, d)); }   // the south: a wide, flat wadi bed
   const w = smooth(EAST.SHORE - 45, EAST.SHORE + 25, x) * (1 - smooth(0, 25, eastEdge(x, z)));
   if (w > 0) h += (EAST.SEA + 1.2 - 5.5 * smooth(EAST.SHORE - 5, EAST.SHORE + 60, x) - h) * w;
   if (!plain && x > CAN.box[0] && x < CAN.box[1] && z > CAN.box[2] && z < CAN.box[3]) {
@@ -221,7 +228,7 @@ const GEV = { x: -27, z: 14, r: 5.6, depth: 1.15, name: 'gev', pits: [{ x: -2.7,
 GEV.base = H0(GEV.x, GEV.z); GEV.level = GEV.base - 0.28; OASIS.base = H0(OASIS.x, OASIS.z); OASIS.level = OASIS.base - 0.12;
 function H(x, z, plain) {
   let h = H0(x, z);
-  if (x > 46) h = Heast(x, z, h, plain);
+  if (x > 46 || z > 200 || z < -200) h = Heast(x, z, h, plain);
   const wd = wadiDist(x, z); if (wd < 5.6) h -= 0.85 * (1 - smooth(2.0, 5.6, wd));
   for (const q of [GEV, OASIS]) {
     const d = Math.hypot(x - q.x, z - q.z);
@@ -231,7 +238,19 @@ function H(x, z, plain) {
 }
 const GN = 340, GS = 280, heights = new Float32Array((GN + 1) * (GN + 1));
 const KE = LITE ? 4 : 2, DXE = GS / GN * KE, NXE = Math.round(440 / DXE), PZE = Math.ceil(70 / DXE), NZE = GN / KE + 2 * PZE, ZE0 = -GS / 2 - PZE * DXE, heightsE = new Float32Array((NXE + 1) * (NZE + 1));
+const XE1 = EAST.X0 + NXE * DXE, MO = LITE ? 12 : 4, SO = GS / GN * MO;
+// the outer lines sit on the same lattice as the fine sheets' vertices, so along every border the coarse corners meet fine ones and no crack opens
+const lines = (a, b, must) => { const d = GS / GN, out = must.slice(); for (let k = Math.ceil((a / d - 2) / MO); (MO * k + 2) * d < b + 1e-6; k++) { const v = (MO * k + 2) * d; if (!must.some(q => Math.abs(q - v) < SO * 0.45)) out.push(v); } return Float64Array.from(out.sort((p, q) => p - q)); };
+const XO = lines(-520, XE1 - SO * 0.45, [-GS / 2, GS / 2, XE1]), ZO = lines(-920, 920, [-GS / 2, GS / 2, ZE0, -ZE0]), NOX = XO.length, NOZ = ZO.length, heightsO = new Float32Array(NOX * NOZ);
+for (let j = 0; j < NOZ; j++) for (let i = 0; i < NOX; i++) heightsO[i + NOX * j] = H(XO[i], ZO[j]);
+const cellOf = (A, v) => { let lo = 0, hi = A.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (A[m] <= v) lo = m; else hi = m - 1; } return lo; };
+function HmO(x, z) {
+  const ix = cellOf(XO, x), iz = cellOf(ZO, z), u = Math.max(0, Math.min(1, (x - XO[ix]) / (XO[ix + 1] - XO[ix]))), v = Math.max(0, Math.min(1, (z - ZO[iz]) / (ZO[iz + 1] - ZO[iz])));
+  const a = heightsO[ix + NOX * iz], b = heightsO[ix + NOX * (iz + 1)], c = heightsO[ix + 1 + NOX * (iz + 1)], d = heightsO[ix + 1 + NOX * iz];
+  return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
+}
 function Hm(x, z) {
+  if (x > EAST.X0 ? (x >= XE1 || z <= ZE0 || z >= -ZE0) : (x < -GS / 2 || z < -GS / 2 || z > GS / 2)) return HmO(x, z);
   if (x > EAST.X0) {
     if (x > CAN.box[0] && x < CAN.box[1] && z > CAN.box[2] && z < CAN.box[3]) { const q = CAN.near(x, z); if (Math.abs(q.u) < CAN.CAPW - 0.5 && q.s > -6 && q.s < CAN.END + CAN.CAPW - 0.5) return H(x, z, true) + 0.1; }
     const fx = (x - EAST.X0) / DXE, fz = (z - ZE0) / DXE, n = NXE + 1, ix = Math.max(0, Math.min(NXE - 1, Math.floor(fx))), iz = Math.max(0, Math.min(NZE - 1, Math.floor(fz)));
@@ -260,6 +279,7 @@ function Hm(x, z) {
     if (x < -30 && x > -100) { const tk = (1 - smooth(0.7, 2.2, trailAt(x, z).d)) * 0.85; if (tk > 0) { r += (1.34 - r) * tk; gg += (1.32 - gg) * tk; b += (1.27 - b) * tk; } }   // the trodden path is paler
     col.set([r, gg, b], i * 3);
   }
+  for (let i = 0; i < p.count; i++) { const ix = i % (GN + 1), iz = (i - ix) / (GN + 1); if (ix === 0 || iz === 0 || iz === GN) { heights[i] = HmO(p.getX(i), p.getZ(i)); p.setY(i, heights[i]); } }   // the outer edges sit on the coarse outer ground
   for (let iz = 0; iz <= GN; iz++) {   // the east ground is coarser: along the seam this edge follows its straight lines, so no crack shows
     const k0 = Math.floor(iz / KE) * KE, k1 = Math.min(GN, k0 + KE), i = GN + (GN + 1) * iz, z0 = -GS / 2 + k0 * GS / GN, z1 = -GS / 2 + k1 * GS / GN;
     heights[i] = k1 === k0 ? H(GS / 2, z0) : H(GS / 2, z0) + (H(GS / 2, z1) - H(GS / 2, z0)) * (iz - k0) / (k1 - k0); p.setY(i, heights[i]);
@@ -281,7 +301,7 @@ function Hm(x, z) {
   // the east ground: one more sheet from the seam out to the Dead Sea
   const nx = NXE + 1, nz = NZE + 1, pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), cE = new Float32Array(nx * nz * 3), cD = new Float32Array(nx * nz * 4), uvD = new Float32Array(nx * nz * 2), idx = new Uint32Array(NXE * NZE * 6);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const k = i + nx * j, x = EAST.X0 + i * DXE, z = ZE0 + j * DXE, h = H(x, z); heightsE[k] = h; pos.set([x, h, z], k * 3); uv.set([(x + GS / 2) / GS, 1 - (z + GS / 2) / GS], k * 2);
+    const k = i + nx * j, x = EAST.X0 + i * DXE, z = ZE0 + j * DXE, h = j === 0 || j === NZE || i === NXE || (i === 0 && Math.abs(z) > GS / 2 + 1e-4) ? HmO(x, z) : H(x, z); heightsE[k] = h; pos.set([x, h, z], k * 3); uv.set([(x + GS / 2) / GS, 1 - (z + GS / 2) / GS], k * 2);
     let r = 1, gg = 1, b = 1;
     const mk = smooth(0, 12, eastEdge(x, z));
     if (mk > 0) { const w = Math.sin(h * 1.85 + fbm(x * 0.03, z * 0.03, 3) * 4), dk = Math.sin(h * 0.9 + 1.3) > 0.8 ? 0.7 : 1, s = (0.9 + 0.13 * w) * dk; r *= 1 + (s * 1.03 - 1) * mk; gg *= 1 + (s * 0.96 - 1) * mk; b *= 1 + (s * 0.86 - 1) * mk; }
@@ -316,9 +336,31 @@ function Hm(x, z) {
     const dune = new THREE.Mesh(gd, LITE ? new THREE.MeshLambertMaterial(opt) : new THREE.MeshStandardMaterial(Object.assign({ roughness: 1 }, opt)));
     dune.position.y = 0.03; dune.receiveShadow = true; dune.renderOrder = -1; scene.add(dune);
   }
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 1100), LITE ? new THREE.MeshLambertMaterial({ color: 0x3fb7c2, transparent: true, opacity: 0.86 }) : new THREE.MeshStandardMaterial({ color: 0x2f9fb0, transparent: true, opacity: 0.84, roughness: 0.12, metalness: 0.3, emissive: 0x0a3a44, emissiveIntensity: 0.35 }));
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 2400), LITE ? new THREE.MeshLambertMaterial({ color: 0x3fb7c2, transparent: true, opacity: 0.86 }) : new THREE.MeshStandardMaterial({ color: 0x2f9fb0, transparent: true, opacity: 0.84, roughness: 0.12, metalness: 0.3, emissive: 0x0a3a44, emissiveIntensity: 0.35 }));
   sea.material.polygonOffset = true; sea.material.polygonOffsetFactor = -2; sea.material.polygonOffsetUnits = -4;
   sea.rotation.x = -Math.PI / 2; sea.position.set(EAST.SHORE + 440, EAST.SEA, 0); scene.add(sea);
+  { // the outer ground: north, south, the long shore and all the mountains around
+    const po = new Float32Array(NOX * NOZ * 3), uo = new Float32Array(NOX * NOZ * 2), co = new Float32Array(NOX * NOZ * 3), io = [];
+    for (let j = 0; j < NOZ; j++) for (let i = 0; i < NOX; i++) {
+      const k = i + NOX * j, x = XO[i], z = ZO[j], h = heightsO[k]; po.set([x, h, z], k * 3); uo.set([(x + GS / 2) / GS, 1 - (z + GS / 2) / GS], k * 2);
+      let r = 1, gg = 1, b = 1; const e = Math.min(Math.hypot(x, z) - 46, eastEdge(x, z)), mk = smooth(0, 12, e), mix = (R, G, B, a) => { r += (R - r) * a; gg += (G - gg) * a; b += (B - b) * a; };
+      if (mk > 0) { const w = Math.sin(h * 1.85 + fbm(x * 0.03, z * 0.03, 3) * 4), dk = Math.sin(h * 0.9 + 1.3) > 0.8 ? 0.7 : 1, q = (0.9 + 0.13 * w) * dk; r *= 1 + (q * 1.03 - 1) * mk; gg *= 1 + (q * 0.96 - 1) * mk; b *= 1 + (q * 0.86 - 1) * mk; }
+      else {
+        if (z < -230) {
+          const q = EAST.CRATER, d = Math.hypot(x - q.x, z - q.z);
+          if (d < q.r * 1.15) { const band = ((h + 30) * 0.42 + fbm(x * 0.02, z * 0.02, 2) * 1.5) % 4, a = (1 - smooth(0.85, 1.15, d / q.r)) * 0.85; const cs = [[1.25, 0.62, 0.5], [1.4, 1.15, 0.6], [0.95, 0.7, 1.15], [1.45, 1.4, 1.3]][Math.floor(band) & 3]; mix(cs[0], cs[1], cs[2], a); }   // the crater's coloured sands, in layers
+          else mix(1.06, 0.93, 0.84, 0.5 * smooth(280, 400, -z));
+        } else if (z > 380 && z < 700) { const a = 1 - smooth(11, 24, Math.abs(z - wadiZ(x))); if (a > 0) mix(1.22, 1.2, 1.14, a * 0.8); }   // pale gravel in the wadi bed
+        const sh = (1 - smooth(0.25, 2.2, Math.abs(h - EAST.SEA))) * smooth(EAST.SHORE - 30, EAST.SHORE, x); if (sh > 0) mix(1.55, 1.55, 1.5, sh);
+        const md = (1 - smooth(EAST.MUD.r * 0.6, EAST.MUD.r + 2, Math.hypot(x - EAST.MUD.x, z - EAST.MUD.z))); if (md > 0) mix(0.42, 0.36, 0.32, md);
+      }
+      co.set([r, gg, b], k * 3);
+    }
+    const hole = (x, z) => (Math.abs(x) < GS / 2 && Math.abs(z) < GS / 2) || (x > EAST.X0 && x < XE1 && z > ZE0 && z < -ZE0);
+    for (let j = 0; j < NOZ - 1; j++) for (let i = 0; i < NOX - 1; i++) { if (hole((XO[i] + XO[i + 1]) / 2, (ZO[j] + ZO[j + 1]) / 2)) continue; const a = i + NOX * j, b = a + NOX, c = b + 1, d = a + 1; io.push(a, b, d, b, c, d); }
+    const go = new THREE.BufferGeometry(); go.setAttribute('position', new THREE.BufferAttribute(po, 3)); go.setAttribute('uv', new THREE.BufferAttribute(uo, 2)); go.setAttribute('color', new THREE.BufferAttribute(co, 3)); go.setIndex(io); go.computeVertexNormals();
+    const outer = new THREE.Mesh(go, m); outer.receiveShadow = true; scene.add(outer);
+  }
   for (let i = 0; i <= CAN.n; i++) { const q = CAN.at(i * CAN.ds); CAN.topS[i] = H(q.x, q.z, true) + 0.1; }
   CAN.floorY = s => { const f = Math.max(0, Math.min(CAN.n - 1e-6, s / CAN.ds)), i = Math.floor(f); return CAN.topS[i] + (CAN.topS[i + 1] - CAN.topS[i]) * (f - i) - CAN.D(s); };
 }
@@ -773,4 +815,4 @@ function start() {
   if (LITE) scene.traverse(o => { for (const m of o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []) if (m.bumpMap) { m.bumpMap = null; m.needsUpdate = true; } });
   tick();
 }
-export { EAST, CAN, eastEdge, eastZW, duneK, LITE, TRAIL, SUMMIT, trailAt, trailPoint, THREE, scene, camera, controls, renderer, Hm, H, V, cyl, rr, rnd, fbm, smooth, UP, canvasTex, rockGeos, rockMat, grainBump, barkTex, plankTex, fireG, coals, flames, fireLight, fireFill, env, fx, hooks, solids, swayers, POOLS, GEV, OASIS, PLATFORM, PLATS, paleRock, TREES, HYRAX, CAIRN, WADI, wadiDist, resize, start, applyTod };
+export { EAST, CAN, eastEdge, eastZW, duneK, wadiZ, LITE, TRAIL, SUMMIT, trailAt, trailPoint, THREE, scene, camera, controls, renderer, Hm, H, V, cyl, rr, rnd, fbm, smooth, UP, canvasTex, rockGeos, rockMat, grainBump, barkTex, plankTex, fireG, coals, flames, fireLight, fireFill, env, fx, hooks, solids, swayers, POOLS, GEV, OASIS, PLATFORM, PLATS, paleRock, TREES, HYRAX, CAIRN, WADI, wadiDist, resize, start, applyTod };

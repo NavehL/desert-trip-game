@@ -1903,7 +1903,7 @@ Life.init(ctx); Hunt.init(ctx);
 S.peak = {};
 function keepIn(p) {   // the kid walks the open plain, the marked trail and the summit; the cliffs are too steep to climb
   const r = Math.hypot(p.x, p.z); if (r <= 46) return;
-  if (p.x > 38 && C.eastEdge(p.x, p.z) < 2) { eastKeep(p); return; }   // the wide east
+  if ((p.x > 38 || Math.abs(p.z) > 200) && C.eastEdge(p.x, p.z) < 8) { eastKeep(p); return; }   // the wide desert around
   if (Math.hypot(p.x - C.SUMMIT.x, p.z - C.SUMMIT.z) < C.SUMMIT.r + 0.3) return;
   const q = C.trailAt(p.x, p.z); if (q.d <= 2.3) return;
   if (q.d < 9) { const k = 2.3 / q.d; p.x = q.x + (p.x - q.x) * k; p.z = q.z + (p.z - q.z) * k; }
@@ -2920,7 +2920,13 @@ flag4(P4.post.x + 1, P4.post.z - 3, 0xffffff, 8); flag4(canIn.x - 2, canIn.z - 2
     { c: '#d0483a', name: 'מאהל בדואי', side: -1, pts: [[66, -1], [100, -25], [P4.tent.x - 1, P4.tent.z + 8]] },
     { c: '#4ab84a', name: 'מסתור תצפית', side: -1, pts: [[67, 4], [140, 12], [P4.hide.x + 4, P4.hide.z + 3]] },
     { c: '#2a8ad8', name: 'ים המלח', side: 1, pts: sea },
-    { c: '#8a4ac0', name: 'חורבה עתיקה', side: -1, pts: [...sea.slice(0, 4), [400, 88], [P4.ruin.x + 9, P4.ruin.z + 7]] }];
+    { c: '#8a4ac0', name: 'חורבה עתיקה', side: -1, pts: [...sea.slice(0, 4), [400, 88], [P4.ruin.x + 9, P4.ruin.z + 7]] },
+    { c: '#e05a9a', name: 'מכתש החולות', side: 1, pts: [[200, -122], [195, -275], [60, -400], [-40, -500]] },
+    { c: '#2ab0a0', name: 'הר התצפית', side: -1, pts: [[204, -122], [218, -300], [282, -480], [322, -596]] },
+    { c: '#e8e8e8', name: 'המעיין החם', side: 1, pts: [[218, -300], [380, -385], [462, -428]] },
+    { c: '#3a5ad0', name: 'הבאר', side: 1, pts: [[200, 122], [215, 280], [322, 388]] },
+    { c: '#7a4a2a', name: 'נחל השיטפונות', side: -1, pts: [[215, 280], [150, 400], [104, 500]] },
+    { c: '#5a5a5a', name: 'בריכת הבוץ', side: 1, pts: [[330, 392], [430, 352], [490, 332]] }];
   const KIND = ['rock', 'tree', 'rock', 'rock', 'sign'], rocks = [], trees = [], signs = [];
   TR.forEach(tr => {
     tr.m = []; let left = 14 + r4r(0, 8);
@@ -3182,6 +3188,198 @@ spots.push(c => !c && !riding && !S.done.salt && player.position.x > P4.shore.x 
   spots.push(c => !c && !riding && !S.done.ruin && near2(dig.x, dig.z, 2) && { ic: '⛏️', text: 'לחפש בין האבנים', first: true, at: { x: dig.x, y: Hm(dig.x, dig.z) + 0.8, z: dig.z }, run: () => {
     busy = true; snd('tok'); tween(1.4, k => { pile.position.y = Hm(dig.x, dig.z) + 0.05 + Math.abs(Math.sin(k * 9)) * 0.08; }, () => { busy = false; coin.visible = true; coin.position.set(dig.x + 0.5, Hm(dig.x + 0.5, dig.z) + 0.35, dig.z); coin.rotation.x = 1.2; star('ruin', 2); snd('ok'); famCheer(); say('מצאתם מטבע עתיק!', 'לפני אלפיים שנה שמרו מהמצודה הזאת על הדרך אל ים המלח'); updateLegend(); }); } });
 }
+// ---------- round 5: the desert grows ten times - hills, a crater and a lookout in the north, a wide wadi with flash floods and a well in the south, the long Dead Sea shore, and a quad bike to cross it all ----------
+const W5 = { sand: {}, flood: { s: 0, t: 0, cool: 0, front: 0, x0: 0 }, mudT: 0, mudCols: null, well: false, said: {} };
+const P5 = { crater: { x: EAST.CRATER.x, z: EAST.CRATER.z }, look: { x: EAST.LOOK.x, z: EAST.LOOK.z }, spring: { x: 470, z: -430 }, well: { x: EAST.WELL.x, z: EAST.WELL.z }, wadi: { x: 104, z: C.wadiZ(104) - 34 }, mud: { x: EAST.MUD.x, z: EAST.MUD.z }, atv: { x: 74, z: -8 } };
+const wadiD = (x, z) => z > 360 && z < 720 ? Math.abs(z - C.wadiZ(x)) : 999;
+{ // rocks, shrubs and acacias over the new land; more acacias along the wadi
+  const free = (x, z, pad = 0) => { if (C.eastEdge(x, z) > -4 || x > P4.shore.x - 8) return false; for (const k in P5) if (Math.hypot(x - P5[k].x, z - P5[k].z) < (k === 'crater' ? 0 : 8) + pad) return false; return wadiD(x, z) > 19 + pad; };
+  const pick = (n, ok) => { const out = []; for (let i = 0; i < n * 30 && out.length < n; i++) { const x = r4r(-395, P4.shore.x), z = r4r(150, 795) * (r4() < 0.5 ? -1 : 1); if (ok(x, z)) out.push([x, z]); } return out; };
+  const o = new THREE.Object3D(), cc = new THREE.Color();
+  const rocks = pick(C.LITE ? 170 : 520, (x, z) => free(x, z)), rk = new THREE.InstancedMesh(rockGeos[0], rockMat, rocks.length);
+  rocks.forEach((q, i) => { const s = r4() < 0.14 ? r4r(1.3, 2.8) : r4r(0.3, 0.9); o.position.set(q[0], Hm(q[0], q[1]) + 0.1 * s, q[1]); o.rotation.set(r4r(0, 6), r4r(0, 6), 0); o.scale.set(s, s * r4r(0.6, 1), s * r4r(0.8, 1.2)); o.updateMatrix(); rk.setMatrixAt(i, o.matrix); if (s > 1.2) solids.push({ x: q[0], z: q[1], r: s * 0.75 }); });
+  rk.castShadow = rk.receiveShadow = true; scene.add(rk);
+  const shrubs = pick(C.LITE ? 200 : 620, (x, z) => free(x, z, -3) && Math.hypot(x - P5.crater.x, z - P5.crater.z) > 104), sh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), lam(0xffffff, { flatShading: true }), shrubs.length);
+  shrubs.forEach((q, i) => { const s = r4r(0.5, 1.3); o.position.set(q[0], Hm(q[0], q[1]) + 0.18 * s, q[1]); o.rotation.set(0, r4r(0, 6), 0); o.scale.set(s, s * 0.62, s); o.updateMatrix(); sh.setMatrixAt(i, o.matrix); sh.setColorAt(i, cc.setHex(r4() < 0.3 ? 0x9a9a62 : 0x6f8050).multiplyScalar(r4r(0.8, 1.15))); });
+  sh.instanceColor.needsUpdate = true; scene.add(sh);
+  const trees = pick(C.LITE ? 40 : 110, (x, z) => free(x, z, 2) && Math.hypot(x - P5.crater.x, z - P5.crater.z) > 110);
+  for (let i = 0, n = C.LITE ? 22 : 56; i < n; i++) { const x = r4r(-380, 480), z = C.wadiZ(x) + (r4() < 0.5 ? -1 : 1) * r4r(22, 36); if (C.eastEdge(x, z) < -4) trees.push([x, z]); }   // a line of acacias on both banks
+  const tr = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.2, 1, 6), lam(0x6a4a30), trees.length), cp = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 9, 5), lam(0x5d7a3c, { flatShading: true }), trees.length * 2);
+  trees.forEach((q, i) => {
+    const h = r4r(2.4, 4.4), s = h / 3, y = Hm(q[0], q[1]); o.rotation.set(0, r4r(0, 6), r4r(-0.12, 0.12)); o.position.set(q[0], y + h / 2 - 0.1, q[1]); o.scale.set(s, h, s); o.updateMatrix(); tr.setMatrixAt(i, o.matrix);
+    o.rotation.set(0, 0, 0); o.position.set(q[0], y + h + 0.1, q[1]); o.scale.set(2.3 * s, 0.42 * s, 2.3 * s); o.updateMatrix(); cp.setMatrixAt(i * 2, o.matrix);
+    o.position.set(q[0] + r4r(-0.9, 0.9) * s, y + h + 0.45 * s, q[1] + r4r(-0.9, 0.9) * s); o.scale.set(1.4 * s, 0.34 * s, 1.4 * s); o.updateMatrix(); cp.setMatrixAt(i * 2 + 1, o.matrix);
+    solids.push({ x: q[0], z: q[1], r: 0.3 });
+  });
+  tr.castShadow = cp.castShadow = true; scene.add(tr, cp);
+  // salt "mushrooms" standing in the shallow water all along the shore
+  const nS = C.LITE ? 18 : 46, stem = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.4, 1, 7), lam(0xf2f0ea), nS), cap = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 9, 5), lam(0xfbfaf6, { flatShading: true }), nS);
+  for (let i = 0; i < nS; i++) { const x = P4.shore.x + r4r(3, 16), z = r4r(40, 780) * (i % 2 ? -1 : 1), s = r4r(0.7, 1.5); o.rotation.set(0, r4r(0, 6), 0); o.position.set(x, EAST.SEA - 0.1, z); o.scale.set(s, 1.1, s); o.updateMatrix(); stem.setMatrixAt(i, o.matrix); o.position.set(x, EAST.SEA + 0.5, z); o.scale.set(0.95 * s, 0.26, 0.95 * s); o.updateMatrix(); cap.setMatrixAt(i, o.matrix); }
+  scene.add(stem, cap);
+}
+// signposts where the two new parts begin, and a flag on every place
+sign4(202, -118, 0, 1.6, 1.3, (c, s) => { c.font = '800 60px sans-serif'; c.fillText('צפון המדבר', s / 2, 100); c.font = '700 46px sans-serif'; [['#e05a9a', 'מכתש החולות'], ['#2ab0a0', 'הר התצפית'], ['#b8b8b8', 'המעיין החם']].forEach((q, i) => { const y = 200 + i * 78; c.fillStyle = q[0]; c.fillRect(s - 100, y - 36, 44, 44); c.fillStyle = '#3a2a1a'; c.textAlign = 'right'; c.fillText(q[1], s - 122, y); }); });
+sign4(202, 118, Math.PI, 1.6, 1.3, (c, s) => { c.font = '800 60px sans-serif'; c.fillText('דרום המדבר', s / 2, 100); c.font = '700 46px sans-serif'; [['#3a5ad0', 'הבאר'], ['#7a4a2a', 'נחל השיטפונות'], ['#5a5a5a', 'בריכת הבוץ']].forEach((q, i) => { const y = 200 + i * 78; c.fillStyle = q[0]; c.fillRect(s - 100, y - 36, 44, 44); c.fillStyle = '#3a2a1a'; c.textAlign = 'right'; c.fillText(q[1], s - 122, y); }); });
+flag4(-36, -498, 0xe05a9a, 8); flag4(P5.look.x + 2, P5.look.z + 2, 0x2ab0a0, 6); flag4(P5.spring.x - 4, P5.spring.z + 3, 0xe8e8e8); flag4(P5.well.x - 4, P5.well.z - 3, 0x3a5ad0); flag4(P5.wadi.x + 3, P5.wadi.z - 2, 0x7a4a2a); flag4(P5.mud.x - 11, P5.mud.z + 2, 0x5a5a5a);
+{ // the crater of coloured sands: three heaps to fill a bottle from
+  const cs = [['red', 0xc8503c, 'אדום', 38, 6], ['yellow', 0xe8c040, 'צהוב', -22, 34], ['purple', 0x9a62c0, 'סגול', -30, -36]];
+  cs.forEach(q => {
+    const x = P5.crater.x + q[3], z = P5.crater.z + q[4], y = Hm(x, z), m = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1.1, 14), lam(q[1])); m.position.set(x, y + 0.5, z); m.castShadow = true; scene.add(m); solids.push({ x, z, r: 1.2 });
+    spots.push(c => !c && !riding && !W5.sand[q[0]] && near2(x, z, 3.2) && { ic: '🧪', text: 'למלא חול ' + q[2] + ' בבקבוק', first: true, at: { x, y: y + 1.5, z }, run: () => {
+      W5.sand[q[0]] = true; snd('pop'); const n = Object.keys(W5.sand).length;
+      if (n === 3) { star('sands'); snd('ok'); famCheer(); say('בקבוק חול צבעוני!', 'שלוש שכבות: אדום, צהוב וסגול. הצבעים באים ממתכות שבסלע'); } else hint('שכבה ' + n + ' מתוך 3. חפשו במכתש עוד ערימות חול בצבע אחר', 4);
+    } });
+  });
+}
+{ // the lookout hill: a cairn and a bench on top
+  const x = P5.look.x, z = P5.look.z, y = Hm(x, z), st = lam(0xb09a80);
+  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(rockGeos[i % 3], st), s = 0.62 - i * 0.1; m.position.set(x - 1.6, y + 0.2 + i * 0.36, z - 1); m.scale.set(s, s * 0.55, s); m.rotation.y = i * 1.3; scene.add(m); }
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 0.45), M2(0x7a5230)); bench.position.set(x + 1.2, y + 0.45, z); scene.add(bench, cyl(V(x + 0.5, y, z), V(x + 0.5, y + 0.45, z), 0.05, M2(0x7a5230)), cyl(V(x + 1.9, y, z), V(x + 1.9, y + 0.45, z), 0.05, M2(0x7a5230)));
+  solids.push({ x: x - 1.6, z: z - 1, r: 0.7 }, { x: x + 1.2, z, r: 0.8 });
+  herd4([{ x: x - 38, z: z + 30, yaw: 0.6, sc: 1.1 }, { x: x - 41, z: z + 33, yaw: 1.9, sc: 0.95, down: true }, { x: x - 36, z: z + 35, yaw: -0.8, sc: 0.75 }], 0xa8845a, true);   // ibexes on the slope
+}
+{ // the hot spring: a small steaming pool ringed with stones
+  const x = P5.spring.x, z = P5.spring.z, y = Hm(x, z);
+  const w = new THREE.Mesh(new THREE.CircleGeometry(2.6, 20), new THREE.MeshBasicMaterial({ color: 0x58c0b0, transparent: true, opacity: 0.85 })); w.rotation.x = -Math.PI / 2; w.position.set(x, y + 0.22, z); scene.add(w);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(2.9, 0.42, 6, 18), lam(0xcfc6b4, { flatShading: true })); rim.rotation.x = Math.PI / 2; rim.position.set(x, y + 0.12, z); scene.add(rim);
+  W5.springAt = { x, y, z };
+  spots.push(c => !c && !riding && near2(x, z, 4.6) && { ic: '♨️', text: 'לטבול רגליים במים החמים', first: true, at: { x, y: y + 1.4, z }, run: () => { snd('splash'); star('spring'); say('מעיין חם!', 'המים מתחממים עמוק באדמה ועולים למעלה. נעים לטבול בהם את הרגליים'); } });
+}
+{ // the well and the trough
+  const x = P5.well.x, z = P5.well.z, y = Hm(x, z), st = lam(0xc0b49a, { flatShading: true }), wood = M2(0x6a4a30);
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 0.9, 12, 1, true), st); ring.material.side = THREE.DoubleSide; ring.position.set(x, y + 0.4, z); ring.castShadow = true; scene.add(ring);
+  const dark = new THREE.Mesh(new THREE.CircleGeometry(1.08, 12), new THREE.MeshBasicMaterial({ color: 0x1a2a34 })); dark.rotation.x = -Math.PI / 2; dark.position.set(x, y + 0.35, z); scene.add(dark);
+  scene.add(cyl(V(x - 1.2, y, z), V(x - 1.2, y + 2.2, z), 0.07, wood), cyl(V(x + 1.2, y, z), V(x + 1.2, y + 2.2, z), 0.07, wood), cyl(V(x - 1.3, y + 2.1, z), V(x + 1.3, y + 2.1, z), 0.06, wood), cyl(V(x, y + 2.1, z), V(x, y + 1.1, z), 0.015, M2(0xd8c8a0)));
+  const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.3, 10), M2(0x8a8a90, 0.5)); bucket.position.set(x, y + 1.0, z); scene.add(bucket); W5.bucket = bucket; W5.bucketY = y + 1.0;
+  const tx = x + 4.2, ty = Hm(tx, z + 1), tr = new THREE.Mesh(new THREE.BoxGeometry(3, 0.5, 0.9), st); tr.position.set(tx, ty + 0.25, z + 1); tr.castShadow = true; scene.add(tr);
+  const wt = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.65), new THREE.MeshBasicMaterial({ color: 0x4aa0c8 })); wt.rotation.x = -Math.PI / 2; wt.position.set(tx, ty + 0.51, z + 1); wt.visible = false; scene.add(wt); W5.troughW = wt;
+  solids.push({ x, z, r: 1.5 }, { x: tx - 0.8, z: z + 1, r: 0.8 }, { x: tx + 0.8, z: z + 1, r: 0.8 });
+  herd4([{ x: tx - 0.9, z: z + 2.3, yaw: Math.PI, down: true, c: 0x3a3230 }, { x: tx + 0.3, z: z + 2.4, yaw: Math.PI, down: true, sc: 0.85, c: 0xd8cdb8 }, { x: tx + 1.4, z: z - 0.4, yaw: 0, down: true, c: 0x8a6a4a }, { x: tx + 4, z: z + 3, yaw: -1.2, sc: 0.8 }, { x: tx + 5.5, z: z + 1, yaw: 2.4, sc: 1.5, c: 0x9a9088 }], 0x6a5a4a, false);
+  spots.push(c => !c && !riding && near2(x, z, 3.4) && { ic: '🪣', text: W5.well ? 'לשאוב עוד מים מהבאר' : 'לשאוב מים מהבאר אל השוקת', first: true, at: { x, y: y + 2.4, z }, run: () => {
+    snd('splash'); W5.bucketT = 2.2; W5.well = true; wt.visible = true; if (!S.done.well) { star('well'); say('מילאתם את השוקת!', 'העיזים והחמור באים לשתות. במדבר, הבאר היא המקום הכי חשוב'); } else hint('עוד דלי מים קרים מהבאר העמוקה', 3);
+  } });
+}
+{ // the mud pool by the sea
+  const x = P5.mud.x, z = P5.mud.z, y = Hm(x, z), m = new THREE.Mesh(new THREE.CircleGeometry(EAST.MUD.r * 0.62, 22), lam(0x3a302a)); m.rotation.x = -Math.PI / 2; m.position.set(x, y + 0.2, z); scene.add(m);
+  spots.push(c => !c && !riding && !W5.mudT && near2(x, z, 6.5) && { ic: '🖐️', text: 'להתמרח בבוץ של ים המלח', first: true, at: { x, y: y + 1.4, z }, run: () => {
+    const cols = []; kidMeshes[cur].traverse(o => { if (o.isMesh && o.material && o.material.color && !cols.some(q => q[0] === o.material)) cols.push([o.material, o.material.color.getHex()]); });
+    cols.forEach(q => q[0].color.lerp(new THREE.Color(0x3a302a), 0.72)); W5.mudCols = cols; W5.mudT = 90; snd('splash'); hop = 1; star('mud'); say('מרוחים בבוץ!', 'הבוץ השחור של ים המלח מלא במינרלים. נכנסים לים כדי לשטוף אותו');
+  } });
+}
+function mudOff() { if (W5.mudCols) W5.mudCols.forEach(q => q[0].color.setHex(q[1])); W5.mudCols = null; W5.mudT = 0; }
+// the flash flood: brown water that comes rushing down the dry wadi
+const FLOODW = (() => {
+  const xs = []; for (let x = -410; x <= P4.shore.x + 6; x += 8) xs.push(x);
+  const pos = new Float32Array(xs.length * 6), idx = []; xs.forEach((x, i) => { const z = C.wadiZ(x); pos.set([x, 0, z - 23, x, 0, z + 23], i * 6); if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xa5855c, transparent: true, opacity: 0.94 })); m.visible = false; m.frustumCulled = false; scene.add(m); m.userData.x0 = xs[0]; return m;
+})();
+function floodTick(dt, t, p) {
+  const F = W5.flood, d = wadiD(p.x, p.z); F.cool = Math.max(0, F.cool - dt);
+  if (F.s === 0) { if (d < 55 && !F.cool && started && !panel) { F.s = 1; F.t = 9; F.x0 = Math.max(-410, p.x - 190); snd('grunt'); say('שיטפון מתקרב!', 'שומעים רעם מרחוק. יוצאים מהר מערוץ הנחל ועולים אל הגדה'); } return; }
+  F.t -= dt;
+  if (F.s === 1) { if (F.t <= 0) { F.s = 2; F.t = 42; F.front = F.x0; FLOODW.visible = true; FLOODW.position.y = -0.75; snd('hiss'); } else if (Math.floor(F.t * 0.5) !== Math.floor((F.t + dt) * 0.5)) snd('grunt'); return; }
+  if (F.s === 2) {
+    F.front += 30 * dt; const i0 = Math.max(0, Math.floor((F.x0 - FLOODW.userData.x0) / 8)), n = Math.max(0, Math.floor((F.front - F.x0) / 8)); FLOODW.geometry.setDrawRange(i0 * 6, n * 6); FLOODW.position.y = -0.75 + Math.sin(t * 2.2) * 0.05;
+    if (Math.floor(F.t / 3) !== Math.floor((F.t + dt) / 3) && d < 120) snd('hiss');
+    if (d < 16 && p.x < F.front) { const sg = p.z < C.wadiZ(p.x) ? -1 : 1; p.z += sg * 7 * dt; p.x += 2.5 * dt; if (!W5.said.swept) { W5.said.swept = true; say('המים דוחפים אתכם אל הגדה!', 'בשיטפון לא נשארים בנחל. מסתכלים עליו רק מלמעלה, מהגדה'); } }
+    else if (d < 90 && p.x < F.front && !S.done.flood) { star('flood'); snd('ok'); say('שיטפון במדבר!', 'גשם שירד רחוק בהרים זורם עכשיו בנחל היבש. עוד מעט המים ייעלמו'); }
+    if (F.t <= 0) { F.s = 3; F.t = 7; } return;
+  }
+  FLOODW.position.y -= 0.14 * dt; if (F.t <= 0) { F.s = 0; F.cool = 200; FLOODW.visible = false; W5.said.swept = false; }
+}
+// the quad bike: fast enough to cross the whole desert
+const ATV = (() => {
+  const g = new THREE.Group(), red = M2(0xd0382c, 0.5), dark = M2(0x2a2a2e, 0.8), tyre = new THREE.CylinderGeometry(0.34, 0.34, 0.26, 12); tyre.rotateZ(Math.PI / 2);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.34, 1.5), red); body.position.y = 0.58; const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.7), dark); seat.position.set(0, 0.82, -0.25);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.5), red); nose.position.set(0, 0.74, 0.62); const rack = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.4), dark); rack.position.set(0, 0.74, -0.72);
+  const bar = cyl(V(-0.42, 1.08, 0.36), V(0.42, 1.08, 0.36), 0.03, dark), post = cyl(V(0, 0.7, 0.5), V(0, 1.08, 0.36), 0.035, dark), lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff2c0 })); lamp.position.set(0, 0.82, 0.9);
+  g.add(body, seat, nose, rack, bar, post, lamp); g.userData.wheels = [[-0.5, 0.56], [0.5, 0.56], [-0.5, -0.56], [0.5, -0.56]].map(q => { const w = new THREE.Mesh(tyre, dark); w.position.set(q[0], 0.34, q[1]); g.add(w); return w; });
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(g);
+  const A = { g, x: P5.atv.x, z: P5.atv.z, yaw: Math.PI / 2, v: 0, pt: 0, st: 0, dist: 0 }; g.position.set(A.x, Hm(A.x, A.z), A.z); g.rotation.y = A.yaw; return A;
+})();
+function atvStart() {
+  const p = player.position; busy = true; goal = null; special = atvMode; ATV.v = 0; ATV.dist = 0; p.x = ATV.x; p.z = ATV.z; player.rotation.y = ATV.yaw; snd('grunt'); star('atv'); snapCam(); updateLegend();
+  say('על הטרקטורון!', C.LITE ? "הג'ויסטיק קדימה כדי לנסוע, ולצדדים כדי לפנות" : 'חץ למעלה כדי לנסוע, חץ למטה כדי לבלום. חצים לצדדים כדי לפנות');
+}
+function atvEnd() {
+  const kid = kidMeshes[cur], p = player.position, yaw = ATV.yaw; special = null; busy = false; ATV.v = 0; kid.rotation.x = 0; p.x += Math.cos(yaw) * 1.3; p.z -= Math.sin(yaw) * 1.3; keepIn(p); baseY = Hm(p.x, p.z); hop = 1; snd('tok'); snapCam(); updateLegend();
+  if (ATV.dist > 800 && !S.done.atvfar) { star('atvfar'); say('נסיעה ארוכה!', 'חציתם חלק גדול מהמדבר. הטרקטורון מחכה לכם כאן'); }
+}
+const atvMode = { name: 'atv', sight: () => null, sug: quietSug('נוסעים בטרקטורון!', C.LITE ? "הג'ויסטיק קדימה כדי לנסוע, ולצדדים כדי לפנות" : 'חץ למעלה כדי לנסוע, חץ למטה כדי לבלום. חצים לצדדים כדי לפנות'),
+  tick(dt, t, p, kid) {
+    const A = ATV, kx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + (panel ? 0 : joy.x), kz = (keys.u ? 1 : 0) - (keys.d ? 1 : 0) + (panel ? 0 : joy.z);
+    const fx0 = Math.sin(A.yaw), fz0 = Math.cos(A.yaw), up = (Hm(p.x + fx0 * 1.2, p.z + fz0 * 1.2) - Hm(p.x - fx0 * 1.2, p.z - fz0 * 1.2)) / 2.4;
+    A.v = clamp(A.v + (kz > 0 ? 11 : kz < 0 ? (A.v > 0.5 ? -20 : -6) : -Math.sign(A.v) * Math.min(Math.abs(A.v) / dt, 4)) * dt - up * 16 * dt - 0.012 * A.v * Math.abs(A.v) * dt, -5, 24);
+    A.yaw -= kx * 1.7 * dt * clamp(A.v / 4, -1, 1); const fx = Math.sin(A.yaw), fz = Math.cos(A.yaw), ox = p.x, oz = p.z;
+    p.x += fx * A.v * dt; p.z += fz * A.v * dt; keepIn(p); floodTick0(p);
+    for (const o of solids) { const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), R = o.r + 0.75; if (d < R && d > 0.01) { p.x = o.x + dx / d * R; p.z = o.z + dz / d * R; if (A.v > 8) { snd('tok'); A.v *= 0.6; } } }   // it slides around rocks and trees
+    if (Hm(p.x, p.z) < EAST.SEA + 0.25) { p.x = ox; p.z = oz; A.v *= -0.2; }
+    A.dist += Math.hypot(p.x - ox, p.z - oz); A.x = p.x; A.z = p.z; const y = Hm(p.x, p.z); p.y = baseY = y + 0.42;
+    player.rotation.y = A.yaw; kid.rotation.x = 0; A.g.position.set(p.x, y, p.z); A.g.rotation.set(-Math.atan(up), A.yaw, 0, 'YXZ'); A.g.userData.wheels.forEach(w => { w.rotation.x += A.v * dt / 0.34; });
+    if (Math.abs(A.v) > 4 && (A.pt -= dt) <= 0) { A.pt = 0.16; puff(p.x - fx * 1.0, y + 0.15, p.z - fz * 1.0, 1); }
+    if (Math.abs(A.v) > 1 && (A.st -= dt) <= 0) { A.st = 0.62 - Math.abs(A.v) * 0.016; snd('grunt'); }
+  },
+  pose(u, t) { u.legs[0].rotation.x = u.legs[1].rotation.x = -1.25; u.arms[0].rotation.x = u.arms[1].rotation.x = -1.15; },
+  cam(dt, p) { const fx = Math.sin(ATV.yaw), fz = Math.cos(ATV.yaw), k = Math.min(1, dt * 3.2), d = 8 + Math.abs(ATV.v) * 0.12; _r3a.set(p.x - fx * d, Math.max(p.y + 3.9, Hm(p.x - fx * d, p.z - fz * d) + 1.6), p.z - fz * d); camera.position.lerp(_r3a, k); _r3a.set(p.x + fx * 2, p.y + 0.9, p.z + fz * 2); controls.target.lerp(_r3a, Math.min(1, dt * 7)); },
+  actions: () => [{ ic: '🛑', text: 'לרדת מהטרקטורון', run: () => { if (Math.abs(ATV.v) < 6) atvEnd(); else { ATV.v *= 0.3; hint('קודם בולמים, ואז יורדים', 2.5); } } }] };
+function floodTick0(p) { const F = W5.flood; if (F.s === 2 && p.x < F.front && wadiD(p.x, p.z) < 16) { p.z += (p.z < C.wadiZ(p.x) ? -1 : 1) * 0.25; ATV.v *= 0.9; } }
+spots.push(c => !c && !riding && !special && near2(ATV.x, ATV.z, 2.8) && { ic: '🏍️', text: 'לנסוע בטרקטורון', first: true, at: { x: ATV.x, y: Hm(ATV.x, ATV.z) + 1.7, z: ATV.z }, run: atvStart });
+// the flying buggy: a little car under a paraglider wing, for hopping quickly from one part of the desert to another
+const FLY = (() => {
+  const g = new THREE.Group(), blue = M2(0x2a6ad0, 0.5), dark = M2(0x2a2a2e, 0.8), tyre = new THREE.CylinderGeometry(0.3, 0.3, 0.22, 12); tyre.rotateZ(Math.PI / 2);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 1.7), blue); body.position.y = 0.52; const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.16), dark); seat.position.set(0, 0.92, -0.5);
+  const cage = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.03, 6, 20), dark); cage.position.set(0, 1.05, -0.95); const prop = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.09, 0.03), M2(0xd8d8d8, 0.4)); prop.position.set(0, 1.05, -0.93);
+  const bar = cyl(V(-0.38, 0.98, 0.45), V(0.38, 0.98, 0.45), 0.03, dark), post = cyl(V(0, 0.6, 0.6), V(0, 0.98, 0.45), 0.035, dark);
+  g.add(body, seat, cage, prop, bar, post); [[-0.52, 0.6], [0.52, 0.6], [-0.52, -0.6], [0.52, -0.6]].forEach(q => { const w = new THREE.Mesh(tyre, dark); w.position.set(q[0], 0.3, q[1]); g.add(w); });
+  const wing = new THREE.Group(), cols = [0xf08a24, 0xffffff, 0xf08a24, 0xffffff, 0xf08a24, 0xffffff, 0xf08a24];   // the wing: seven panels on an arc, with lines down to the buggy
+  cols.forEach((c, i) => { const a = (i - 3) * 0.24, m = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.1, 1.9), lam(c)); m.position.set(Math.sin(a) * 3.9, Math.cos(a) * 3.9 - 3.9, 0); m.rotation.z = -a; wing.add(m); if (i % 3 === 0) wing.add(cyl(V(Math.sin(a) * 3.9, Math.cos(a) * 3.9 - 3.95, 0), V(Math.sign(a) * 0.3, -3.3, -0.4), 0.012, M2(0xe8e8e8))); });
+  wing.position.set(0, 4.6, -0.3); g.add(wing); g.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(g);
+  const A = { g, prop, wing, x: P5.atv.x + 7, z: P5.atv.z - 7, yaw: Math.PI / 2, v: 0, alt: 0, gy: 0, st: 0, dist: 0, warn: 0 }; A.gy = Hm(A.x, A.z); g.position.set(A.x, A.gy, A.z); g.rotation.y = A.yaw; return A;
+})();
+const flyLand = (x, z) => Math.hypot(x, z) < 42 || ((x > 38 || Math.abs(z) > 200) && C.eastEdge(x, z) < -3 && x < P4.shore.x - 5);
+const flyKeys = C.LITE ? "הג'ויסטיק קדימה כדי להמריא ולעלות, אחורה כדי לרדת ולנחות" : 'חץ למעלה כדי להמריא ולעלות. חץ למטה כדי לרדת ולנחות. חצים לצדדים כדי לפנות';
+function flyStart() {
+  const p = player.position; busy = true; goal = null; special = flyMode; FLY.v = 0; FLY.alt = 0; FLY.dist = 0; p.x = FLY.x; p.z = FLY.z; FLY.gy = Hm(p.x, p.z); player.rotation.y = FLY.yaw; snd('grunt'); star('fly'); snapCam(); updateLegend(); say('באגי מעופף!', flyKeys);
+}
+function flyEnd() {
+  const kid = kidMeshes[cur], p = player.position, yaw = FLY.yaw; special = null; busy = false; FLY.v = 0; FLY.alt = 0; kid.rotation.x = 0; p.x += Math.cos(yaw) * 1.4; p.z -= Math.sin(yaw) * 1.4; keepIn(p); baseY = Hm(p.x, p.z); hop = 1; snd('tok'); snapCam(); updateLegend();
+  if (FLY.dist > 900 && !S.done.flyfar) { star('flyfar'); say('טיסה ארוכה!', 'עפתם מעל חלק גדול מהמדבר. הבאגי מחכה לכם כאן'); }
+}
+const flyMode = { name: 'fly', sight: () => null, sug: quietSug('עפים בבאגי המעופף!', flyKeys),
+  tick(dt, t, p, kid) {
+    const A = FLY, kx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + (panel ? 0 : joy.x), kz = (keys.u ? 1 : 0) - (keys.d ? 1 : 0) + (panel ? 0 : joy.z), air = A.alt > 0.05;
+    A.v = clamp(A.v + (kz > 0 ? 9 : air ? (A.v > 26 ? -3 : 3) : kz < 0 ? -18 : -5) * dt, 0, 34);
+    if (kz > 0 && A.v > 11) A.alt = Math.min(60, A.alt + 6 * dt); else if (kz < 0 && air) A.alt -= 9 * dt;
+    A.yaw -= kx * (air ? 1.1 : 1.6) * dt * Math.min(1, A.v / 4); const fx = Math.sin(A.yaw), fz = Math.cos(A.yaw), ox = p.x, oz = p.z;
+    p.x = clamp(p.x + fx * A.v * dt, -470, 575); p.z = clamp(p.z + fz * A.v * dt, -870, 870);
+    const ok = flyLand(p.x, p.z);
+    if (A.alt < 3 && !ok) { if (air || flyLand(ox, oz)) { if (air) { A.alt = 3; if (kz < 0 && (A.warn -= dt) <= 0) { A.warn = 5; hint('כאן אי אפשר לנחות. מחפשים מקום שטוח ופתוח', 3); } } else { p.x = ox; p.z = oz; A.v = 0; } } }
+    if (A.alt <= 0) { A.alt = 0; if (ok) keepIn(p); }
+    const h = Hm(p.x, p.z); A.gy = air ? Math.max(h, A.gy + (h - A.gy) * Math.min(1, dt * 2.5)) : h; const y = A.gy + A.alt;
+    A.dist += Math.hypot(p.x - ox, p.z - oz); A.x = p.x; A.z = p.z; p.y = baseY = y + 0.45; player.rotation.y = A.yaw; kid.rotation.x = 0;
+    A.g.position.set(p.x, y, p.z); A.g.rotation.set(0, A.yaw, air ? -kx * 0.3 : 0, 'YXZ'); A.prop.rotation.z += (6 + A.v) * dt * 3; A.wing.rotation.x = Math.sin(t * 1.3) * 0.04;
+    if (A.v > 1 && (A.st -= dt) <= 0) { A.st = 0.34; snd('grunt'); }
+  },
+  pose(u, t) { u.legs[0].rotation.x = u.legs[1].rotation.x = -1.3; u.arms[0].rotation.x = u.arms[1].rotation.x = -1.15; },
+  cam(dt, p) { const fx = Math.sin(FLY.yaw), fz = Math.cos(FLY.yaw), k = Math.min(1, dt * 3.2), d = 12; _r3a.set(p.x - fx * d, Math.max(p.y + 5, Hm(p.x - fx * d, p.z - fz * d) + 2), p.z - fz * d); camera.position.lerp(_r3a, k); _r3a.set(p.x + fx * 3, p.y + 1.6, p.z + fz * 3); controls.target.lerp(_r3a, Math.min(1, dt * 7)); },
+  actions: () => FLY.alt > 0.05 ? [{ ic: '⬇️', text: 'לרדת ולנחות', run: () => hint(C.LITE ? "מושכים את הג'ויסטיק אחורה כדי לרדת" : 'חץ למטה כדי לרדת ולנחות', 3) }] : [{ ic: '🛑', text: 'לרדת מהבאגי', run: () => { if (FLY.v < 6) flyEnd(); else { FLY.v *= 0.3; hint('קודם עוצרים, ואז יורדים', 2.5); } } }] };
+spots.push(c => !c && !riding && !special && near2(FLY.x, FLY.z, 3) && { ic: '🪂', text: 'לעוף בבאגי המעופף', first: true, at: { x: FLY.x, y: Hm(FLY.x, FLY.z) + 1.9, z: FLY.z }, run: flyStart });
+function round5Tick(dt, t, east) {
+  const p = player.position;
+  if (W5.mudT && ((W5.mudT -= dt) <= 0 || special === floatMode)) { const washed = special === floatMode; mudOff(); if (washed) hint('הים שטף את הבוץ. העור חלק ונעים', 3.5); }
+  if (W5.bucketT > 0) { W5.bucketT -= dt; W5.bucket.position.y = W5.bucketY - Math.sin(Math.min(1, (2.2 - W5.bucketT) / 2.2) * Math.PI) * 1.4; }
+  if (W5.springAt && Math.hypot(p.x - W5.springAt.x, p.z - W5.springAt.z) < 45 && (W5.stT = (W5.stT || 0) - dt) <= 0) { W5.stT = 0.7; puff(W5.springAt.x + (Math.random() - 0.5) * 3, W5.springAt.y + 0.3, W5.springAt.z + (Math.random() - 0.5) * 3, 1); }
+  if (Math.abs(p.z) > 230 || W5.flood.s) floodTick(dt, t, p);
+  if (!started || special || busy || gliding || jumpT || !east || Math.abs(p.z) < 150) return;
+  const once = (id, r, q, a, b) => { if (!S.done[id] && near2(q.x, q.z, r)) { star(id); snd('ok'); say(a, b); return true; } return false; };
+  if (!S.done.north && p.z < -262) { star('north'); snd('ok'); say('צפון המדבר!', 'גבעות, מכתש של חולות צבעוניים והר תצפית. השבילים הצבעוניים מובילים לכל מקום'); return; }
+  if (!S.done.south && p.z > 262) { star('south'); snd('ok'); say('דרום המדבר!', 'מישור רחב עם נחל גדול, באר ועצי שיטה. לים המלח מגיעים מזרחה'); return; }
+  if (once('cratersee', 104, P5.crater, 'מכתש החולות הצבעוניים!', 'בתחתית המכתש יש ערימות חול בשלושה צבעים. ממלאים מהן בקבוק')) return;
+  if (once('lookout', 9, P5.look, 'הר התצפית!', 'מכאן רואים את כל המדבר: הדיונות, ים המלח והמכתש')) return;
+  if (once('wellsee', 14, P5.well, 'באר במדבר!', 'מכאן שואבים מים בדלי וממלאים את השוקת לחיות')) return;
+  if (once('mudsee', 16, P5.mud, 'בריכת בוץ!', 'הבוץ השחור של ים המלח. אפשר להתמרח בו')) return;
+}
 // ---------- a shepherd and his flock, wandering the whole desert ----------
 const FLOCK = (() => {
   const pts = [[85, -8], [140, -22], [180, 42], [255, 57], [345, 64], [440, 32], [485, -30]], N = C.LITE ? 6 : 9, o = new THREE.Object3D();
@@ -3219,23 +3417,27 @@ const FLOCK = (() => {
 spots.push(c => !c && !riding && FLOCK.near && { ic: '👋', text: 'להגיד שלום לרועה', at: { x: FLOCK.x, y: Hm(FLOCK.x, FLOCK.z) + 1.9, z: FLOCK.z }, run: () => { snd('shout'); hop = 1; hint('הרועה מנופף לכם: שלום! הכבשים שלי אוהבות אורחים', 4); } });
 // ---------- the map of the whole area: always in the tool bar, with a "you are here" arrow ----------
 const WMAP = (() => {
-  const X0 = -150, X1 = 585, Z0 = -215, Z1 = 215, PX = 2, W = Math.round((X1 - X0) / PX), Hh = Math.round((Z1 - Z0) / PX), K = 3;
+  const X0 = -420, X1 = 590, Z0 = -820, Z1 = 820, PX = 3, W = Math.round((X1 - X0) / PX), Hh = Math.round((Z1 - Z0) / PX), K = 3;
   const el = document.createElement('div'); el.style.cssText = 'position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(20,14,8,.55);direction:rtl';
-  el.innerHTML = '<div style="position:relative;background:#f4ead0;border:5px solid #7a5230;border-radius:16px;padding:10px 12px 8px;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:96vw"><div style="display:flex;justify-content:space-between;align-items:center;font:800 20px sans-serif;color:#3a2a1a;margin-bottom:6px"><span>מפת האזור</span><span id="wmInfo" style="font:600 15px sans-serif"></span><span id="wmX" style="cursor:pointer;background:#7a5230;color:#fff;border-radius:10px;padding:2px 12px">✕</span></div><canvas id="wmC" style="display:block;width:min(92vw,1100px);max-height:78vh;border-radius:8px;touch-action:none"></canvas><div style="font:600 14px sans-serif;color:#5a4630;margin-top:5px;text-align:center">החץ האדום – אתם. לחצו על מקום במפה כדי לראות את הכיוון והמרחק אליו</div></div>';
+  el.innerHTML = '<div style="position:relative;background:#f4ead0;border:5px solid #7a5230;border-radius:16px;padding:10px 12px 8px;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:96vw"><div style="display:flex;justify-content:space-between;align-items:center;font:800 20px sans-serif;color:#3a2a1a;margin-bottom:6px"><span>מפת האזור</span><span id="wmInfo" style="font:600 15px sans-serif"></span><span id="wmX" style="cursor:pointer;background:#7a5230;color:#fff;border-radius:10px;padding:2px 12px">✕</span></div><canvas id="wmC" style="display:block;width:auto;height:auto;max-width:92vw;max-height:80vh;border-radius:8px;touch-action:none"></canvas><div style="font:600 14px sans-serif;color:#5a4630;margin-top:5px;text-align:center">החץ האדום – אתם. לחצו על מקום במפה כדי לראות את הכיוון והמרחק אליו</div></div>';
   document.body.appendChild(el);
   const cv = el.querySelector('#wmC'), g = cv.getContext('2d'), info = el.querySelector('#wmInfo'); cv.width = W * K; cv.height = Hh * K;
   const M = { open: false, base: null, dest: null, t: 0 }, sx = x => (x - X0) / PX * K, sz = z => (z - Z0) / PX * K;
   const places = () => [
-    { n: 'החניון', ic: '⛺', x: 0, z: 0 }, { n: 'הפסגה', ic: '⛰️', x: C.SUMMIT.x, z: C.SUMMIT.z }, { n: 'הגב', ic: '💧', x: GEV.x, z: GEV.z }, { n: 'נווה מדבר', ic: '🌴', x: OASIS.x, z: OASIS.z },
+    { n: 'החניון', ic: '⛺', x: 0, z: 0 }, { n: 'הפסגה', ic: '⛰️', x: C.SUMMIT.x, z: C.SUMMIT.z }, { n: 'הגב', ic: '💧', x: GEV.x, z: GEV.z, live: true }, { n: 'נווה מדבר', ic: '🌴', x: OASIS.x, z: OASIS.z, live: true },
     { n: 'נחל קניוני', ic: '🧗', x: canIn.x, z: canIn.z, c: '#f08a24' }, { n: 'דיונות', ic: '🏂', x: EAST.DUNE.x, z: EAST.DUNE.z, c: '#c9a21a' }, { n: 'ים המלח', ic: '🌊', x: P4.shore.x + 22, z: 0, c: '#2a8ad8' },
     { n: 'מאהל בדואי', ic: '🛖', x: P4.tent.x, z: P4.tent.z, c: '#d0483a' }, { n: 'מסתור תצפית', ic: '👀', x: P4.hide.x, z: P4.hide.z, c: '#3a9a3a' }, { n: 'חורבה עתיקה', ic: '🏛️', x: P4.ruin.x, z: P4.ruin.z, c: '#8a4ac0' },
-    { n: 'הרועה והכבשים', ic: '🐑', x: FLOCK.x, z: FLOCK.z, live: true }, { n: 'הגמל', ic: '🐪', x: Life.dbg.CAMEL.x, z: Life.dbg.CAMEL.z, live: true }];
+    { n: 'מכתש החולות', ic: '🧪', x: P5.crater.x, z: P5.crater.z, c: '#e05a9a' }, { n: 'הר התצפית', ic: '🔭', x: P5.look.x, z: P5.look.z, c: '#2ab0a0' }, { n: 'המעיין החם', ic: '♨️', x: P5.spring.x, z: P5.spring.z, c: '#9a9a9a' },
+    { n: 'הבאר', ic: '🪣', x: P5.well.x, z: P5.well.z, c: '#3a5ad0' }, { n: 'נחל השיטפונות', ic: '🌧️', x: P5.wadi.x, z: P5.wadi.z, c: '#7a4a2a' }, { n: 'בריכת הבוץ', ic: '🖐️', x: P5.mud.x, z: P5.mud.z, c: '#5a5a5a' },
+    { n: 'הטרקטורון', ic: '🏍️', x: ATV.x, z: ATV.z, live: true }, { n: 'הבאגי המעופף', ic: '🪂', x: FLY.x, z: FLY.z, live: true }, { n: 'הרועה והכבשים', ic: '🐑', x: FLOCK.x, z: FLOCK.z, live: true }, { n: 'הגמל', ic: '🐪', x: Life.dbg.CAMEL.x, z: Life.dbg.CAMEL.z, live: true }];
   function paintBase() {   // the ground, coloured by what it is: sand, dunes, mountains, water
     const c = document.createElement('canvas'); c.width = W; c.height = Hh; const b = c.getContext('2d'), im = b.createImageData(W, Hh), d = im.data;
     for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
       const x = X0 + (i + 0.5) * PX, z = Z0 + (j + 0.5) * PX, h = C.H(x, z, true), e = Math.min(Math.hypot(x, z) - 46, C.eastEdge(x, z)), sh = Math.max(-0.35, Math.min(0.35, (C.H(x + 2, z + 2, true) - h) * 0.12));
       let r = 232, gg = 208, bl = 160; const mk = smooth(0, 30, e), dk = C.duneK(x, z);
       if (dk > 0) { r += (246 - r) * dk; gg += (200 - gg) * dk; bl += (110 - bl) * dk; }
+      if (z < -230) { const q = EAST.CRATER, dq = Math.hypot(x - q.x, z - q.z); if (dq < q.r) { const cq = [[214, 120, 100], [236, 200, 110], [176, 130, 200], [240, 232, 214]][Math.floor((h + 30) * 0.42 + 40) & 3], a = 0.75 * (1 - smooth(0.8, 1, dq / q.r)); r += (cq[0] - r) * a; gg += (cq[1] - gg) * a; bl += (cq[2] - bl) * a; } }
+      else if (z > 380) { const a = 0.6 * (1 - smooth(12, 24, Math.abs(z - C.wadiZ(x)))); if (a > 0 && e < 0) { r += (250 - r) * a; gg += (244 - gg) * a; bl += (226 - bl) * a; } }
       r += (150 - r) * mk; gg += (112 - gg) * mk; bl += (80 - bl) * mk;
       const lt = 1 - sh * (0.5 + mk); r *= lt; gg *= lt; bl *= lt;
       if (x > EAST.SHORE && h < EAST.SEA && e < 6) { const dp = smooth(0, 4, EAST.SEA - h); r = 96 - 40 * dp; gg = 190 - 40 * dp; bl = 214 - 20 * dp; }
@@ -3249,15 +3451,15 @@ const WMAP = (() => {
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const q of POOLS) { g.fillStyle = '#3a9ac8'; g.beginPath(); g.arc(sx(q.x), sz(q.z), Math.max(5, q.r / PX * K), 0, 7); g.fill(); }
     g.fillStyle = '#3a9ac8'; g.beginPath(); g.arc(sx(EAST.POND.x), sz(EAST.POND.z), 6, 0, 7); g.fill();
-    { g.strokeStyle = '#6a4a30'; g.lineWidth = 7; g.beginPath(); for (let s = 0; s <= CAN.END; s += 2) { const c = CAN.at(s); s ? g.lineTo(sx(c.x), sz(c.z)) : g.moveTo(sx(c.x), sz(c.z)); } g.stroke(); }   // the slot canyon
+    { g.strokeStyle = '#6a4a30'; g.lineWidth = 5; g.beginPath(); for (let s = 0; s <= CAN.END; s += 2) { const c = CAN.at(s); s ? g.lineTo(sx(c.x), sz(c.z)) : g.moveTo(sx(c.x), sz(c.z)); } g.stroke(); }   // the slot canyon
     const line = (pts, col, w, dash) => { g.setLineDash(dash || []); g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(sx(q[0]), sz(q[1])) : g.moveTo(sx(q[0]), sz(q[1]))); g.stroke(); g.setLineDash([]); };
     line(C.TRAIL.map(q => [q.x !== undefined ? q.x : q[0], q.z !== undefined ? q.z : q[1]]), '#ffffff', 6); line(C.TRAIL.map(q => [q.x !== undefined ? q.x : q[0], q.z !== undefined ? q.z : q[1]]), '#d3261c', 3, [10, 8]);
     (W4.trails || []).forEach(tr => { line(tr.pts, '#ffffff', 6); line(tr.pts, tr.c, 3.5, [12, 8]); });
     const pl = places(); g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const q of pl) {
-      const X = sx(q.x), Y = sz(q.z); g.fillStyle = 'rgba(255,250,235,.92)'; g.strokeStyle = q.c || '#7a5230'; g.lineWidth = 3; g.beginPath(); g.arc(X, Y, q.live ? 13 : 17, 0, 7); g.fill(); g.stroke();
-      g.font = (q.live ? 16 : 21) + 'px sans-serif'; g.fillStyle = '#000'; g.fillText(q.ic, X, Y + 1);
-      if (!q.live) { g.font = '800 17px sans-serif'; g.lineWidth = 4; g.strokeStyle = 'rgba(255,250,235,.9)'; g.strokeText(q.n, X, Y + 30); g.fillStyle = '#3a2a1a'; g.fillText(q.n, X, Y + 30); }
+      const X = sx(q.x), Y = sz(q.z); g.fillStyle = 'rgba(255,250,235,.92)'; g.strokeStyle = q.c || '#7a5230'; g.lineWidth = 3; g.beginPath(); g.arc(X, Y, q.live ? 17 : 23, 0, 7); g.fill(); g.stroke();
+      g.font = (q.live ? 21 : 29) + 'px sans-serif'; g.fillStyle = '#000'; g.fillText(q.ic, X, Y + 1);
+      if (!q.live && !q.sm) { g.font = '800 27px sans-serif'; g.lineWidth = 6; g.strokeStyle = 'rgba(255,250,235,.9)'; g.strokeText(q.n, X, Y + 40); g.fillStyle = '#3a2a1a'; g.fillText(q.n, X, Y + 40); }
     }
     const X = sx(p.x), Y = sz(p.z), yaw = player.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
     if (M.dest) {
@@ -3268,7 +3470,7 @@ const WMAP = (() => {
     g.fillStyle = 'rgba(208,32,26,.25)'; g.beginPath(); g.arc(X, Y, 22 * pulse, 0, 7); g.fill();
     g.fillStyle = '#d0201a'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(X + fx * 19, Y + fz * 19); g.lineTo(X - fx * 11 + fz * 11, Y - fz * 11 - fx * 11); g.lineTo(X - fx * 4, Y - fz * 4); g.lineTo(X - fx * 11 - fz * 11, Y - fz * 11 + fx * 11); g.closePath(); g.fill(); g.stroke();
     // north arrow
-    g.fillStyle = '#3a2a1a'; g.font = '800 20px sans-serif'; g.fillText('צ', 34, 26); g.beginPath(); g.moveTo(34, 40); g.lineTo(26, 62); g.lineTo(42, 62); g.closePath(); g.fill();
+    g.fillStyle = '#3a2a1a'; g.font = '800 30px sans-serif'; g.fillText('צ', 40, 30); g.beginPath(); g.moveTo(40, 50); g.lineTo(28, 84); g.lineTo(52, 84); g.closePath(); g.fill();
   }
   M.toggle = () => { M.open = !M.open; el.style.display = M.open ? 'flex' : 'none'; if (M.open) { snd('pop'); draw(); star('worldmap'); } };
   M.tick = dt => { if (M.open && (M.t += dt) > 0.08) { M.t = 0; draw(); } };
@@ -3290,7 +3492,8 @@ W4.sug = () => {
   return quietSug('המדבר הגדול', 'עקבו אחרי סימון השביל בצבע של המקום: כתום לנחל הקניוני, צהוב לדיונות, כחול לים המלח');
 };
 function eastKeep(p) {   // inside the open east: its edges, the canyon's rim and the deep water
-  const zw = C.eastZW(p.x) - 1.5; p.z = clamp(p.z, -zw, zw); p.x = Math.min(p.x, riding ? P4.shore.x - 4 : EAST.XMAX);
+  for (let i = 0; i < 3; i++) { const e = C.eastEdge(p.x, p.z); if (e <= -1.5) break; const gx = C.eastEdge(p.x + 0.5, p.z) - C.eastEdge(p.x - 0.5, p.z), gz = C.eastEdge(p.x, p.z + 0.5) - C.eastEdge(p.x, p.z - 0.5), L = Math.hypot(gx, gz) || 1; p.x -= gx / L * (e + 1.5); p.z -= gz / L * (e + 1.5); }   // back inside the open land
+  p.x = Math.min(p.x, riding || special === atvMode ? P4.shore.x - 4 : EAST.XMAX);
   if (p.x > CAN.box[0] && p.x < CAN.box[1] && p.z > CAN.box[2] && p.z < CAN.box[3]) {
     const q = CAN.near(p.x, p.z), w = CAN.wt(Math.min(q.s, CAN.END)) + 0.9;
     if (q.s > 1.8 && q.s < CAN.END + 2 && Math.abs(q.u) < w) { const c = CAN.at(q.s), u = (q.u < 0 ? -1 : 1) * w; p.x = c.x + c.nx * u; p.z = c.z + c.nz * u; }
@@ -3298,11 +3501,11 @@ function eastKeep(p) {   // inside the open east: its edges, the canyon's rim an
 }
 function round4Tick(dt, t) {
   S.rideOK = true;   // the camel can be ridden from the very start
-  const p = player.position, sc = KIDS[cur].scale, east = p.x > 46 && C.eastEdge(p.x, p.z) < 0;
-  W4.eastK += ((east && p.x > 70 ? 1 : 0) - W4.eastK) * Math.min(1, dt * 0.8); W4fog = 1 - 0.7 * W4.eastK; W4run = 1 + 1.1 * W4.eastK;
-  if (!W4sky) W4sky = scene.children.find(o => o.geometry && o.geometry.parameters && o.geometry.parameters.radius === 900); if (W4sky) W4sky.position.x = Math.max(0, p.x - 60);
+  const p = player.position, sc = KIDS[cur].scale, east = (p.x > 46 || Math.abs(p.z) > 200) && C.eastEdge(p.x, p.z) < 0;
+  W4.eastK += ((east && (p.x > 70 || Math.abs(p.z) > 200) ? 1 : 0) - W4.eastK) * Math.min(1, dt * 0.8); W4fog = 1 - 0.7 * W4.eastK; W4run = 1 + 1.1 * W4.eastK;
+  if (!W4sky) W4sky = scene.children.find(o => o.geometry && o.geometry.parameters && o.geometry.parameters.radius === 900); if (W4sky) { W4sky.position.x = p.x > 0 ? Math.max(0, p.x - 60) : Math.min(0, p.x + 60); W4sky.position.z = Math.sign(p.z) * Math.max(0, Math.abs(p.z) - 150); }
   if (W4.board && special !== boardMode) { const yaw = player.rotation.y; BOARD.mine.position.set(p.x - Math.sin(yaw) * 0.19 * sc, p.y + 0.62 * sc, p.z - Math.cos(yaw) * 0.19 * sc); BOARD.mine.rotation.set(1.42, yaw, 0); BOARD.mine.visible = !inWater && special !== floatMode; }
-  FLOCK.tick(dt, t); WMAP.tick(dt);
+  FLOCK.tick(dt, t); WMAP.tick(dt); round5Tick(dt, t, east);
   if (W4.host) { const u = W4.host.userData; u.arms[0].rotation.x = near2(P4.tent.x, P4.tent.z, 7) ? -2.6 + Math.sin(t * 6) * 0.3 : -0.2; u.head.rotation.y = Math.sin(t * 0.5) * 0.3; }
   if (!started || special || busy || gliding || jumpT || !east) return;
   if (!riding && p.x > P4.shore.x - 2 && Hm(p.x, p.z) < EAST.SEA - 0.45 * sc) { floatStart(); return; }
@@ -3405,4 +3608,4 @@ window.__dbg.Quest = Quest;
 if (C.LITE) touchUI = initTouch({ joy, keys, runAction, dirPress, panelEl, closePanel, isPanel: () => panel });
 C.start();
 Object.assign(window.__dbg, { CLIFF, CL, CRAG, cliffStart, rapStart, cliffTop, THERMS, skyOn, skyOff, SKY, AMB });
-Object.assign(window.__dbg, { W4, CN, BOARD, P4, CANYON, canEnter, canRap, canLand, boardStart, boardEnd, floatStart, floatEnd, keepIn, round4Tick, snapCam, sp: () => special, canOut, FLOCK, WMAP, toolRun });
+Object.assign(window.__dbg, { W4, CN, BOARD, P4, CANYON, canEnter, canRap, canLand, boardStart, boardEnd, floatStart, floatEnd, keepIn, round4Tick, snapCam, sp: () => special, canOut, FLOCK, WMAP, toolRun, W5, ATV, atvStart, atvEnd, eastKeep, FLY, flyStart, flyEnd });
